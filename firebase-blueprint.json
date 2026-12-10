@@ -1,0 +1,666 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authorized employee or business owner profile with RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "roleId": { "type": "string", "maxLength": 64 },
+        "roleName": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "devicePinHash": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "roleId", "roleName", "active", "createdAt", "updatedAt"]
+    },
+    "StaffDirectory": {
+      "title": "StaffDirectory",
+      "description": "Non-PII staff role and active status directory.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "roleId": { "type": "string", "maxLength": 64 },
+        "roleName": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "roleId", "roleName", "active", "updatedAt"]
+    },
+    "EmployeeInvite": {
+      "title": "EmployeeInvite",
+      "description": "Pre-authorized staff invitation with assigned RBAC role.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 180 },
+        "name": { "type": "string", "maxLength": 120 },
+        "roleId": { "type": "string", "maxLength": 64 },
+        "roleName": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "name", "roleId", "roleName", "active", "createdAt"]
+    },
+    "Role": {
+      "title": "Role",
+      "description": "Custom or system RBAC role with module permissions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 250 },
+        "isSystem": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "isSystem", "permissions", "createdAt", "updatedAt"]
+    },
+    "Device": {
+      "title": "Device",
+      "description": "Registered terminal or mobile device authorized for offline & online POS.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "deviceName": { "type": "string", "maxLength": 120 },
+        "platform": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 180 },
+        "revoked": { "type": "boolean" },
+        "pendingSyncCount": { "type": "number" },
+        "lastSyncAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "deviceName", "platform", "ownerUid", "ownerEmail", "revoked", "pendingSyncCount", "lastSyncAt", "createdAt", "updatedAt"]
+    },
+    "ProductCategory": {
+      "title": "ProductCategory",
+      "description": "Product category taxonomy.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 250 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "createdAt"]
+    },
+    "ProductBrand": {
+      "title": "ProductBrand",
+      "description": "Product brand metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory catalog item with SKU, barcode, pricing tiers, batch & expiry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 150 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "brandId": { "type": "string", "maxLength": 64 },
+        "brandName": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "maxLength": 32 },
+        "purchasePrice": { "type": "number" },
+        "retailPrice": { "type": "number" },
+        "wholesalePrice": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "stockQuantity": { "type": "number" },
+        "minStockAlert": { "type": "number" },
+        "maxStockLimit": { "type": "number" },
+        "variation": { "type": "string", "maxLength": 80 },
+        "batchNumber": { "type": "string", "maxLength": 64 },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "sku", "barcode", "categoryId", "categoryName", "unit", "purchasePrice", "retailPrice", "wholesalePrice", "taxRate", "stockQuantity", "minStockAlert", "maxStockLimit", "active", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable inventory stock movement ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "productId": { "type": "string", "maxLength": 64 },
+        "productName": { "type": "string", "maxLength": 150 },
+        "type": { "type": "string", "enum": ["sale", "purchase", "adjustment", "transfer", "damaged", "return", "physical_count"] },
+        "quantityChange": { "type": "number" },
+        "previousQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "productName", "type", "quantityChange", "previousQty", "newQty", "referenceId", "deviceId", "createdByUid", "occurredAt", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "CRM customer profile with credit limit and balance tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 250 },
+        "creditLimit": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "phone", "creditLimit", "outstandingBalance", "totalSpent", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Supplier profile with payable balance tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "company": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 250 },
+        "outstandingBalance": { "type": "number" },
+        "totalPurchased": { "type": "number" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "phone", "outstandingBalance", "totalPurchased", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "POS sale and invoice record with UUID idempotency.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "invoiceNumber": { "type": "string", "maxLength": 48 },
+        "customerId": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "cashierUid": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discountTotal": { "type": "number" },
+        "taxTotal": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "bank_transfer", "card", "credit", "split"] },
+        "paymentBreakdown": { "type": "object" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "credit", "refunded", "cancelled"] },
+        "status": { "type": "string", "enum": ["completed", "held", "cancelled", "returned"] },
+        "offlineCreated": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "invoiceNumber", "customerId", "customerName", "cashierUid", "cashierName", "deviceId", "items", "subtotal", "discountTotal", "taxTotal", "grandTotal", "amountPaid", "remainingBalance", "paymentMethod", "paymentStatus", "status", "offlineCreated", "occurredAt", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Supplier purchase order / bill entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "poNumber": { "type": "string", "maxLength": 48 },
+        "supplierId": { "type": "string", "maxLength": 64 },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "supplierInvoiceNo": { "type": "string", "maxLength": 64 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "taxTotal": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "pending"] },
+        "status": { "type": "string", "enum": ["received", "ordered", "returned", "cancelled"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "poNumber", "supplierId", "supplierName", "items", "subtotal", "taxTotal", "grandTotal", "amountPaid", "remainingBalance", "paymentStatus", "status", "createdByUid", "occurredAt", "createdAt", "updatedAt"]
+    },
+    "ExpenseCategory": {
+      "title": "ExpenseCategory",
+      "description": "Business expense category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Operational business expense.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "bank_transfer", "card"] },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "receiptRef": { "type": "string", "maxLength": 120 },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "categoryId", "categoryName", "description", "amount", "paymentMethod", "accountId", "deviceId", "createdByUid", "occurredAt", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Customer collection or supplier payment record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "partyType": { "type": "string", "enum": ["customer", "supplier"] },
+        "partyId": { "type": "string", "maxLength": 64 },
+        "partyName": { "type": "string", "maxLength": 120 },
+        "referenceId": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "bank_transfer", "card"] },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 250 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "partyType", "partyId", "partyName", "amount", "paymentMethod", "accountId", "createdByUid", "occurredAt", "createdAt"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Cash register or bank payment account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 100 },
+        "type": { "type": "string", "enum": ["cash", "bank", "mobile_wallet"] },
+        "accountNumber": { "type": "string", "maxLength": 64 },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "balance": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "type", "balance", "updatedAt"]
+    },
+    "CashSession": {
+      "title": "CashSession",
+      "description": "Daily cashier register opening/closing session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "cashierUid": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "openingBalance": { "type": "number" },
+        "cashSalesTotal": { "type": "number" },
+        "cashInTotal": { "type": "number" },
+        "cashOutTotal": { "type": "number" },
+        "expectedClosing": { "type": "number" },
+        "actualClosing": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "openedAt": { "type": "string", "maxLength": 40 },
+        "closedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cashierUid", "cashierName", "deviceId", "openingBalance", "cashSalesTotal", "cashInTotal", "cashOutTotal", "expectedClosing", "status", "openedAt", "createdAt"]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Unified double-entry style cashbook and ledger transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["sale_income", "purchase_outflow", "expense", "customer_payment", "supplier_payment", "cash_in", "cash_out", "refund", "investment_in", "investment_withdraw", "payroll"] },
+        "direction": { "type": "string", "enum": ["in", "out"] },
+        "amount": { "type": "number" },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "accountName": { "type": "string", "maxLength": 100 },
+        "referenceId": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 250 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "direction", "amount", "accountId", "accountName", "referenceId", "description", "createdByUid", "occurredAt", "createdAt"]
+    },
+    "ReturnRecord": {
+      "title": "ReturnRecord",
+      "description": "Sales or purchase return & refund entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "kind": { "type": "string", "enum": ["sale_return", "purchase_return"] },
+        "referenceId": { "type": "string", "maxLength": 64 },
+        "referenceNumber": { "type": "string", "maxLength": 48 },
+        "partyName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "refundAmount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 250 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "kind", "referenceId", "referenceNumber", "partyName", "items", "refundAmount", "createdByUid", "occurredAt", "createdAt"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Employee daily check-in/check-out attendance log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["present", "late", "absent", "half_day"] },
+        "checkIn": { "type": "string", "maxLength": 40 },
+        "checkOut": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "userName", "date", "status", "checkIn", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Operational alert, reminder, or admin announcement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["low_stock", "sale", "purchase", "payment_reminder", "sync", "announcement"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 350 },
+        "read": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "title", "message", "read", "createdByUid", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit log of staff and admin actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 100 },
+        "module": { "type": "string", "maxLength": 64 },
+        "details": { "type": "string", "maxLength": 300 },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "userName", "action", "module", "details", "deviceId", "createdAt"]
+    },
+    "SyncLog": {
+      "title": "SyncLog",
+      "description": "Synchronization history and conflict report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "deviceName": { "type": "string", "maxLength": 120 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "syncedCount": { "type": "number" },
+        "conflictCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["success", "partial", "error", "conflict"] },
+        "details": { "type": "string", "maxLength": 400 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "deviceId", "deviceName", "uid", "syncedCount", "conflictCount", "status", "details", "occurredAt", "createdAt"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Global business, tax, currency, invoice and security configuration.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string", "maxLength": 120 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 160 },
+        "currency": { "type": "string", "maxLength": 16 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "dateFormat": { "type": "string", "maxLength": 24 },
+        "defaultTaxRate": { "type": "number" },
+        "invoiceFooter": { "type": "string", "maxLength": 300 },
+        "defaultInvoiceFormat": { "type": "string", "enum": ["a4", "a5", "58mm", "80mm"] },
+        "autoBackupEnabled": { "type": "boolean" },
+        "sessionTimeoutMinutes": { "type": "number" },
+        "signatureDataUrl": { "type": "string", "maxLength": 80000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessName", "ownerName", "email", "location", "currency", "timezone", "dateFormat", "defaultTaxRate", "defaultInvoiceFormat", "updatedAt"]
+    },
+    "ProductUnit": {
+      "title": "ProductUnit",
+      "description": "Unit of measurement for products (Bag, Kg, Litre, Carton, Pcs).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 64 },
+        "shortCode": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "shortCode", "createdAt"]
+    },
+    "OrderBookEntry": {
+      "title": "OrderBookEntry",
+      "description": "Customer advance booking or quotation order before final invoicing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "orderNumber": { "type": "string", "maxLength": 48 },
+        "customerId": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "deliveryDate": { "type": "string", "maxLength": 32 },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "advancePaid": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "delivered", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderNumber", "customerId", "customerName", "phone", "deliveryDate", "items", "totalAmount", "advancePaid", "status", "createdByUid", "occurredAt", "createdAt", "updatedAt"]
+    },
+    "InvestmentRecord": {
+      "title": "InvestmentRecord",
+      "description": "Owner or partner capital investment or equity withdrawal entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "partnerName": { "type": "string", "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["invest", "withdraw"] },
+        "amount": { "type": "number" },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "accountName": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 250 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "partnerName", "kind", "amount", "accountId", "accountName", "createdByUid", "occurredAt", "createdAt"]
+    },
+    "PayrollRecord": {
+      "title": "PayrollRecord",
+      "description": "HR employee salary payout or salary advance ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "month": { "type": "string", "maxLength": 24 },
+        "basicSalary": { "type": "number" },
+        "bonus": { "type": "number" },
+        "deduction": { "type": "number" },
+        "netPaid": { "type": "number" },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["paid", "advance"] },
+        "notes": { "type": "string", "maxLength": 250 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "employeeName", "month", "basicSalary", "bonus", "deduction", "netPaid", "accountId", "status", "createdByUid", "occurredAt", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Registry of administrator UIDs."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Employee and owner accounts with role bindings."
+    },
+    "/staff_directory/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffDirectory" },
+      "description": "Non-PII staff lookup directory."
+    },
+    "/employee_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/EmployeeInvite" },
+      "description": "Admin-created staff invitations mapped by email."
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/Role" },
+      "description": "System and custom RBAC roles."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/Device" },
+      "description": "Registered multi-device terminals and revocation status."
+    },
+    "/product_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ProductCategory" },
+      "description": "Inventory product categories."
+    },
+    "/product_brands/{brandId}": {
+      "schema": { "$ref": "#/entities/ProductBrand" },
+      "description": "Inventory product brands."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Master product catalog and stock levels."
+    },
+    "/stock_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Stock adjustments, transfers, damages, and transaction movements."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer CRM profiles and credit balances."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Supplier profiles and payable balances."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Sales transactions and invoices."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Supplier purchase orders and stock-in bills."
+    },
+    "/expense_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ExpenseCategory" },
+      "description": "Expense categories."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Operational expense records."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Customer collections and supplier payments."
+    },
+    "/bank_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Cash in hand and bank accounts."
+    },
+    "/cash_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CashSession" },
+      "description": "Cashier shift and daily cash closing sessions."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FinancialTransaction" },
+      "description": "Cashbook and financial transaction ledger."
+    },
+    "/returns/{returnId}": {
+      "schema": { "$ref": "#/entities/ReturnRecord" },
+      "description": "Sales and purchase returns."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/Attendance" },
+      "description": "Employee attendance records."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "System alerts and admin announcements."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Audit trail of system actions."
+    },
+    "/sync_logs/{syncLogId}": {
+      "schema": { "$ref": "#/entities/SyncLog" },
+      "description": "Multi-device offline synchronization history and conflict logs."
+    },
+    "/business_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BusinessSettings" },
+      "description": "Kahf Traders global configuration."
+    },
+    "/product_units/{unitId}": {
+      "schema": { "$ref": "#/entities/ProductUnit" },
+      "description": "Measurement units for products."
+    },
+    "/order_book/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderBookEntry" },
+      "description": "Customer advance orders and quotations."
+    },
+    "/investments/{investmentId}": {
+      "schema": { "$ref": "#/entities/InvestmentRecord" },
+      "description": "Partner capital investments and drawings."
+    },
+    "/hr_payroll/{payrollId}": {
+      "schema": { "$ref": "#/entities/PayrollRecord" },
+      "description": "Staff salary disbursements and advances."
+    }
+  }
+}
