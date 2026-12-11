@@ -1,30 +1,45 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { auth, db, logOut, signInWithGoogle, testConnection } from '../lib/firebase.ts';
 import { hashPin, verifyPin } from '../lib/crypto.ts';
 import {
+  clearActiveOfflineSessionCache,
   clearOfflineVault,
+  getActiveBranchName,
+  getActiveOfflineSessionCache,
+  getActiveOperatorId,
+  getCounterOperators,
   getFromStore,
   getLastSyncTimestamp,
   getOfflineVaultHint,
   getOrCreateDeviceId,
+  getShopBranches,
+  getStoreExtrasConfig,
   putToStore,
+  saveActiveBranchName,
+  saveActiveOfflineSessionCache,
+  saveActiveOperatorId,
+  saveCounterOperators,
   saveEncryptedOfflineVault,
+  saveShopBranches,
+  saveStoreExtrasConfig,
   unlockOfflineVault,
   deleteFromStore,
+  type ActiveOfflineSessionCache,
+  type StoreExtrasConfig,
 } from '../lib/offlineDb.ts';
 import {
+  bootstrapLocalOfflineWorkspace,
   bootstrapUserAndWorkspace,
   enqueueSyncItem,
   getLocalSnapshot,
   processSyncQueue,
-  pullAllFromCloud,
   resolveConflictAdmin,
+  seedCatalogPack,
   seedSampleJampurCatalog,
-  detectDeviceName,
-  detectPlatform,
 } from '../lib/syncEngine.ts';
+import type { CatalogPackId } from '../lib/catalogPacks.ts';
 import { DEFAULT_BUSINESS_SETTINGS, SYSTEM_ROLES } from '../lib/defaults.ts';
 import { tr, type AppLanguage, type TranslationKey } from '../lib/i18n.ts';
 import { deleteLocalMedia, getAllLocalMedia, saveLocalMedia } from '../lib/localMedia.ts';
@@ -35,6 +50,7 @@ import type {
   BankAccount,
   BusinessSettings,
   CashSession,
+  CounterOperator,
   Customer,
   DeviceRecord,
   EmployeeInvite,
@@ -60,6 +76,7 @@ import type {
   RoleRecord,
   Sale,
   SaleItem,
+  ShopBranch,
   StaffDirectoryEntry,
   StockMovement,
   StockMovementType,
@@ -116,6 +133,24 @@ interface ErpContextValue extends ErpState {
   isAuthenticated: boolean;
   isOfflineSession: boolean;
   currentUser: UserProfile | null;
+  ownerUser: UserProfile | null;
+  activeOperator: CounterOperator | null;
+  counterOperators: CounterOperator[];
+  upsertCounterOperator: (input: {
+    id?: string;
+    name: string;
+    roleId: string;
+    roleName: string;
+    pin?: string;
+    branchName?: string;
+    active: boolean;
+  }) => Promise<CounterOperator>;
+  deleteCounterOperator: (id: string) => void;
+  switchActiveOperator: (operatorId: string | null, pin?: string) => Promise<boolean>;
+  branches: ShopBranch[];
+  activeBranch: string;
+  addBranch: (name: string, city: string) => ShopBranch;
+  setActiveBranch: (name: string) => void;
   deviceId: string;
   deviceRevoked: boolean;
   isOnline: boolean;
@@ -124,6 +159,9 @@ interface ErpContextValue extends ErpState {
   lastSyncAt: string | null;
   lastSyncError: string | null;
   offlineHint: ReturnType<typeof getOfflineVaultHint>;
+  activeOfflineSession: ActiveOfflineSessionCache | null;
+  storeExtras: StoreExtrasConfig;
+  updateStoreExtras: (next: StoreExtrasConfig) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   lang: AppLanguage;
@@ -140,6 +178,8 @@ interface ErpContextValue extends ErpState {
   notifyToast: (type: ToastMessage['type'], title: string, message: string) => void;
   loginWithGoogle: () => Promise<void>;
   unlockWithOfflinePin: (pin: string) => Promise<boolean>;
+  resumeOfflineSession: () => Promise<boolean>;
+  activateOfflineMode: (ownerName?: string) => Promise<void>;
   setupDevicePin: (pin: string) => Promise<void>;
   logout: () => Promise<void>;
   syncNow: () => Promise<void>;
@@ -277,6 +317,7 @@ interface ErpContextValue extends ErpState {
   updateSettings: (next: BusinessSettings) => Promise<void>;
   resolveConflict: (conflict: SyncConflict, strategy: 'accept_local' | 'discard_local') => Promise<void>;
   seedStarterCatalog: () => Promise<void>;
+  seedPack: (packId: CatalogPackId) => Promise<number>;
   exportBackupJson: () => string;
   restoreBackupJson: (jsonStr: string) => Promise<void>;
 }
@@ -320,7 +361,11 @@ const ErpContext = createContext<ErpContextValue | null>(null);
 export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<ErpState>(emptyState);
   const [authReady, setAuthReady] = useState(false);
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [ownerUser, setOwnerUser] = useState<UserProfile | null>(null);
+  const [counterOperators, setCounterOperators] = useState<CounterOperator[]>(() => getCounterOperators());
+  const [activeOperatorId, setActiveOperatorId] = useState<string | null>(() => getActiveOperatorId());
+  const [branches, setBranches] = useState<ShopBranch[]>(() => getShopBranches());
+  const [activeBranch, setActiveBranchState] = useState<string>(() => getActiveBranchName());
   const [isOfflineSession, setIsOfflineSession] = useState(false);
   const [deviceRevoked, setDeviceRevoked] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -335,13 +380,43 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [lang, setLangState] = useState<AppLanguage>(() => {
     const saved = localStorage.getItem('kahf_lang');
-    return saved === 'ur' ? 'ur' : 'en';
+    if (saved === 'ur' || saved === 'roman') return saved;
+    return 'en';
   });
   const [mediaMap, setMediaMap] = useState<Record<string, string>>({});
   const [isLocked, setIsLocked] = useState(false);
+  const [storeExtras, setStoreExtras] = useState<StoreExtrasConfig>(() => getStoreExtrasConfig());
+
+  const activeOperator = useMemo(
+    () => counterOperators.find((op) => op.id === activeOperatorId && op.active) ?? null,
+    [counterOperators, activeOperatorId]
+  );
+
+  const currentUser: UserProfile | null = useMemo(() => {
+    if (!ownerUser) return null;
+    if (!activeOperator) return ownerUser;
+    return {
+      ...ownerUser,
+      uid: activeOperator.id,
+      name: activeOperator.name,
+      roleId: activeOperator.roleId,
+      roleName: activeOperator.roleName,
+    };
+  }, [ownerUser, activeOperator]);
+
+  const isOfflineSessionRef = useRef(isOfflineSession);
+  useEffect(() => {
+    isOfflineSessionRef.current = isOfflineSession;
+  }, [isOfflineSession]);
 
   const deviceId = useMemo(() => getOrCreateDeviceId(), []);
-  const offlineHint = useMemo(() => getOfflineVaultHint(), [currentUser, isOfflineSession]);
+  const offlineHint = useMemo(() => getOfflineVaultHint(), [ownerUser, isOfflineSession]);
+  const activeOfflineSession = useMemo(() => getActiveOfflineSessionCache(), [ownerUser, isOfflineSession]);
+
+  const updateStoreExtras = useCallback((next: StoreExtrasConfig) => {
+    saveStoreExtrasConfig(next);
+    setStoreExtras(next);
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -372,7 +447,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Sync Language & RTL/LTR direction on <html>
   useEffect(() => {
     const root = document.documentElement;
-    root.lang = lang;
+    root.lang = lang === 'ur' ? 'ur' : lang === 'roman' ? 'ur-Latn' : 'en';
     root.dir = lang === 'ur' ? 'rtl' : 'ltr';
     localStorage.setItem('kahf_lang', lang);
   }, [lang]);
@@ -386,7 +461,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const toggleLang = useCallback(() => {
-    setLangState((prev) => (prev === 'en' ? 'ur' : 'en'));
+    setLangState((prev) => (prev === 'en' ? 'ur' : prev === 'ur' ? 'roman' : 'en'));
   }, []);
 
   const t = useCallback((key: TranslationKey) => tr(lang, key), [lang]);
@@ -477,17 +552,17 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const syncNow = useCallback(async () => {
-    if (!currentUser || !navigator.onLine || !auth.currentUser) return;
+    if (!ownerUser || !navigator.onLine || !auth.currentUser) return;
     setIsSyncing(true);
     setLastSyncError(null);
     try {
-      const res = await processSyncQueue(currentUser.uid, currentUser.roleId, (done, total) => {
+      const res = await processSyncQueue(ownerUser.uid, ownerUser.roleId, (done, total) => {
         setSyncProgress({ done, total });
       });
       if (res.revoked) {
         setDeviceRevoked(true);
         await clearOfflineVault();
-        setCurrentUser(null);
+        setOwnerUser(null);
         await logOut();
         notifyToast('error', 'Device Revoked', 'An administrator has revoked access for this device.');
         return;
@@ -511,7 +586,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsSyncing(false);
       setSyncProgress(null);
     }
-  }, [currentUser, notifyToast, refreshLocalData]);
+  }, [ownerUser, notifyToast, refreshLocalData]);
 
   // Connectivity listeners
   useEffect(() => {
@@ -532,12 +607,98 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [notifyToast, syncNow]);
 
-  // Firebase startup connection check + Auth listener
+  // Firebase startup connection check + Auth listener with full offline resilience
   useEffect(() => {
-    void testConnection();
+    let settled = false;
+    if (navigator.onLine) {
+      void testConnection();
+    }
     void refreshLocalData();
 
+    const restoreCachedProfile = async (
+      uidHint?: string,
+      emailHint?: string | null,
+      nameHint?: string | null
+    ): Promise<UserProfile | null> => {
+      if (uidHint) {
+        const localProfile = await getFromStore<UserProfile>('users', uidHint);
+        if (localProfile) return localProfile;
+      }
+      const cachedSession = getActiveOfflineSessionCache();
+      if (cachedSession && (!uidHint || cachedSession.uid === uidHint)) {
+        return {
+          uid: cachedSession.uid,
+          email: cachedSession.email,
+          name: cachedSession.name,
+          roleId: cachedSession.roleId,
+          roleName: cachedSession.roleName,
+          active: true,
+        };
+      }
+      const hint = getOfflineVaultHint();
+      if (hint && (!emailHint || emailHint.toLowerCase() === hint.email.toLowerCase())) {
+        return {
+          uid: uidHint || 'offline_cached',
+          email: hint.email,
+          name: hint.name,
+          roleId: 'cashier',
+          roleName: hint.roleName,
+          active: true,
+        };
+      }
+      if (uidHint) {
+        return {
+          uid: uidHint,
+          email: emailHint || '',
+          name: nameHint || 'Staff',
+          roleId: 'cashier',
+          roleName: 'Cashier',
+          active: true,
+        };
+      }
+      return null;
+    };
+
+    const offlineBootTimer = window.setTimeout(async () => {
+      if (settled) return;
+      const cached = getActiveOfflineSessionCache();
+      if (!navigator.onLine && cached) {
+        const localProfile = await restoreCachedProfile(cached.uid, cached.email, cached.name);
+        if (localProfile) {
+          setOwnerUser(localProfile);
+          setIsOfflineSession(true);
+          await refreshLocalData();
+        }
+      }
+      settled = true;
+      setAuthReady(true);
+    }, 1200);
+
+    // Immediate instant resume when launching offline with a cached terminal session
+    if (!navigator.onLine) {
+      const immediateCached = getActiveOfflineSessionCache();
+      if (immediateCached) {
+        void restoreCachedProfile(
+          immediateCached.uid,
+          immediateCached.email,
+          immediateCached.name
+        ).then((localProfile) => {
+          if (localProfile && !settled) {
+            settled = true;
+            window.clearTimeout(offlineBootTimer);
+            setOwnerUser(localProfile);
+            setIsOfflineSession(true);
+            void refreshLocalData();
+            setAuthReady(true);
+          }
+        });
+      }
+    }
+
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      settled = true;
+      window.clearTimeout(offlineBootTimer);
+
       if (fbUser) {
         if (navigator.onLine) {
           try {
@@ -549,48 +710,62 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (revoked) {
               setDeviceRevoked(true);
               await clearOfflineVault();
-              setCurrentUser(null);
+              clearActiveOfflineSessionCache();
+              setOwnerUser(null);
               await logOut();
               setAuthReady(true);
               return;
             }
             setDeviceRevoked(false);
-            setCurrentUser(profile);
+            setOwnerUser(profile);
             setIsOfflineSession(false);
-            // Process any queued offline items, then pull fresh snapshot
+            saveActiveOfflineSessionCache(profile, deviceId);
             await processSyncQueue(profile.uid, profile.roleId);
             setLastSyncAt(getLastSyncTimestamp() || new Date().toISOString());
             await refreshLocalData();
           } catch (err) {
             console.error('Online bootstrap error, checking local cache:', err);
+            const fallbackProfile = await restoreCachedProfile(fbUser.uid, fbUser.email, fbUser.displayName);
+            if (fallbackProfile) {
+              setOwnerUser(fallbackProfile);
+              setIsOfflineSession(true);
+            }
             await refreshLocalData();
           }
         } else {
           // Offline with active Firebase cached auth
-          const localProfile = await getFromStore<UserProfile>('users', fbUser.uid);
-          const hint = getOfflineVaultHint();
-          if (localProfile) {
-            setCurrentUser(localProfile);
-          } else if (hint && fbUser.email?.toLowerCase() === hint.email.toLowerCase()) {
-            setCurrentUser({
-              uid: fbUser.uid,
-              email: hint.email,
-              name: hint.name,
-              roleId: 'cashier',
-              roleName: hint.roleName,
-              active: true,
-            });
+          const fallbackProfile = await restoreCachedProfile(fbUser.uid, fbUser.email, fbUser.displayName);
+          if (fallbackProfile) {
+            setOwnerUser(fallbackProfile);
+            setIsOfflineSession(true);
+            saveActiveOfflineSessionCache(fallbackProfile, deviceId);
+          }
+          await refreshLocalData();
+        }
+      } else if (!isOfflineSessionRef.current) {
+        if (!navigator.onLine) {
+          const cached = getActiveOfflineSessionCache();
+          if (cached) {
+            const restored = await restoreCachedProfile(cached.uid, cached.email, cached.name);
+            if (restored) {
+              setOwnerUser(restored);
+              setIsOfflineSession(true);
+              await refreshLocalData();
+              setAuthReady(true);
+              return;
+            }
           }
         }
-      } else {
-        if (!isOfflineSession) {
-          setCurrentUser(null);
-        }
+        setOwnerUser(null);
       }
       setAuthReady(true);
     });
-    return unsub;
-  }, [refreshLocalData, isOfflineSession]);
+
+    return () => {
+      window.clearTimeout(offlineBootTimer);
+      unsub();
+    };
+  }, [deviceId, refreshLocalData]);
 
   const loginWithGoogle = useCallback(async () => {
     setDeviceRevoked(false);
@@ -603,35 +778,72 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!unlocked) return false;
       const validPin = await verifyPin(pin, unlocked.devicePinHash);
       if (!validPin) return false;
-      setCurrentUser({
+      const profile: UserProfile = {
         uid: unlocked.uid,
         email: unlocked.email,
         name: unlocked.name,
         roleId: unlocked.roleId,
         roleName: unlocked.roleName,
         active: true,
-      });
+      };
+      setOwnerUser(profile);
       setIsOfflineSession(true);
+      saveActiveOfflineSessionCache(profile, deviceId);
       await refreshLocalData();
       notifyToast('success', 'Offline Terminal Unlocked', `Signed in as ${unlocked.name} (${unlocked.roleName}).`);
       return true;
     },
-    [notifyToast, refreshLocalData]
+    [deviceId, notifyToast, refreshLocalData]
+  );
+
+  const resumeOfflineSession = useCallback(async (): Promise<boolean> => {
+    const cached = getActiveOfflineSessionCache();
+    if (!cached) return false;
+    const stored = await getFromStore<UserProfile>('users', cached.uid);
+    const profile: UserProfile = stored ?? {
+      uid: cached.uid,
+      email: cached.email,
+      name: cached.name,
+      roleId: cached.roleId,
+      roleName: cached.roleName,
+      active: true,
+    };
+    setOwnerUser(profile);
+    setIsOfflineSession(true);
+    await refreshLocalData();
+    notifyToast('success', 'Offline Mode Active', `Continuing offline as ${profile.name}.`);
+    return true;
+  }, [notifyToast, refreshLocalData]);
+
+  const activateOfflineMode = useCallback(
+    async (ownerName?: string) => {
+      const profile = await bootstrapLocalOfflineWorkspace(ownerName);
+      setOwnerUser(profile);
+      setIsOfflineSession(true);
+      saveActiveOfflineSessionCache(profile, deviceId);
+      await refreshLocalData();
+      notifyToast(
+        'success',
+        'Offline Mode Activated',
+        `POS & ERP ready locally for ${profile.name}. Data syncs automatically when connected.`
+      );
+    },
+    [deviceId, notifyToast, refreshLocalData]
   );
 
   const setupDevicePin = useCallback(
     async (pin: string) => {
-      if (!currentUser) return;
+      if (!ownerUser) return;
       const pinHash = await hashPin(pin);
       const timeoutMin = state.settings.sessionTimeoutMinutes || 480;
       const expiresAt = Date.now() + timeoutMin * 60 * 1000;
       await saveEncryptedOfflineVault(
         {
-          uid: currentUser.uid,
-          email: currentUser.email,
-          name: currentUser.name,
-          roleId: currentUser.roleId,
-          roleName: currentUser.roleName,
+          uid: ownerUser.uid,
+          email: ownerUser.email,
+          name: ownerUser.name,
+          roleId: ownerUser.roleId,
+          roleName: ownerUser.roleName,
           deviceId,
           devicePinHash: pinHash,
           authorizedAt: Date.now(),
@@ -639,20 +851,122 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         pin
       );
+      setOwnerUser((prev) => (prev ? { ...prev, devicePinHash: pinHash } : prev));
       if (navigator.onLine && auth.currentUser) {
-        await updateDoc(doc(db, 'users', currentUser.uid), {
+        await updateDoc(doc(db, 'users', ownerUser.uid), {
           devicePinHash: pinHash,
           updatedAt: serverTimestamp(),
         });
       }
       notifyToast('success', 'Offline PIN Configured', 'This device can now unlock encrypted offline sessions.');
     },
-    [currentUser, deviceId, notifyToast, state.settings.sessionTimeoutMinutes]
+    [ownerUser, deviceId, notifyToast, state.settings.sessionTimeoutMinutes]
   );
+
+  const upsertCounterOperator: ErpContextValue['upsertCounterOperator'] = useCallback(
+    async (input) => {
+      const existing = input.id ? counterOperators.find((o) => o.id === input.id) : undefined;
+      const pinHash =
+        input.pin && input.pin.trim().length >= 4
+          ? await hashPin(input.pin.trim())
+          : existing?.pinHash;
+      const record: CounterOperator = {
+        id: input.id ?? sanitizeId('op'),
+        name: input.name.trim(),
+        roleId: input.roleId,
+        roleName: input.roleName,
+        pinHash,
+        branchName: input.branchName || activeBranch,
+        active: input.active,
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+      };
+      const next = existing
+        ? counterOperators.map((o) => (o.id === record.id ? record : o))
+        : [...counterOperators, record];
+      saveCounterOperators(next);
+      setCounterOperators(next);
+      return record;
+    },
+    [counterOperators, activeBranch]
+  );
+
+  const deleteCounterOperator = useCallback(
+    (id: string) => {
+      const next = counterOperators.filter((o) => o.id !== id);
+      saveCounterOperators(next);
+      setCounterOperators(next);
+      if (activeOperatorId === id) {
+        saveActiveOperatorId(null);
+        setActiveOperatorId(null);
+      }
+    },
+    [counterOperators, activeOperatorId]
+  );
+
+  const switchActiveOperator = useCallback(
+    async (operatorId: string | null, pin?: string): Promise<boolean> => {
+      if (!ownerUser) return false;
+
+      if (!operatorId) {
+        const ownerHash = ownerUser.devicePinHash;
+        if (currentUser?.roleId !== 'admin' && ownerHash) {
+          if (!pin) return false;
+          const ok = await verifyPin(pin.trim(), ownerHash);
+          if (!ok) return false;
+        }
+        saveActiveOperatorId(null);
+        setActiveOperatorId(null);
+        notifyToast('success', 'Switched to Owner', `Active terminal user: ${ownerUser.name} (${ownerUser.roleName}).`);
+        return true;
+      }
+
+      const target = counterOperators.find((o) => o.id === operatorId && o.active);
+      if (!target) return false;
+
+      if (target.pinHash && currentUser?.roleId !== 'admin') {
+        if (!pin) return false;
+        const ok = await verifyPin(pin.trim(), target.pinHash);
+        if (!ok) return false;
+      }
+
+      saveActiveOperatorId(target.id);
+      setActiveOperatorId(target.id);
+      if (target.branchName) {
+        saveActiveBranchName(target.branchName);
+        setActiveBranchState(target.branchName);
+      }
+      notifyToast('success', 'User Access Switched', `Terminal active as ${target.name} (${target.roleName}).`);
+      return true;
+    },
+    [ownerUser, counterOperators, currentUser?.roleId, notifyToast]
+  );
+
+  const addBranch = useCallback(
+    (name: string, city: string): ShopBranch => {
+      const branch: ShopBranch = {
+        id: sanitizeId('branch'),
+        name: name.trim(),
+        city: city.trim() || 'Jampur',
+      };
+      const next = [...branches, branch];
+      saveShopBranches(next);
+      setBranches(next);
+      return branch;
+    },
+    [branches]
+  );
+
+  const setActiveBranch = useCallback((name: string) => {
+    saveActiveBranchName(name);
+    setActiveBranchState(name);
+  }, []);
 
   const logout = useCallback(async () => {
     setIsOfflineSession(false);
-    setCurrentUser(null);
+    clearActiveOfflineSessionCache();
+    saveActiveOperatorId(null);
+    setActiveOperatorId(null);
+    setOwnerUser(null);
     if (auth.currentUser) {
       await logOut();
     }
@@ -1984,13 +2298,37 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         occurredAt: nowIso,
       };
       await putToStore('transactions', tx);
+      if (accountId === 'acc_cash_hand') {
+        const openSession = state.cashSessions.find(
+          (s) => s.cashierUid === currentUser.uid && s.status === 'open'
+        );
+        if (openSession) {
+          const updatedSession: CashSession = {
+            ...openSession,
+            cashInTotal: openSession.cashInTotal + (direction === 'in' ? amount : 0),
+            cashOutTotal: openSession.cashOutTotal + (direction === 'out' ? amount : 0),
+            expectedClosing: openSession.expectedClosing + delta,
+          };
+          await putToStore('cashSessions', updatedSession);
+          await enqueueSyncItem({
+            id: sanitizeId('sq'),
+            operation: 'cash_session_upsert',
+            collection: 'cash_sessions',
+            documentId: updatedSession.id,
+            payload: updatedSession as unknown as Record<string, unknown>,
+            createdAtIso: nowIso,
+            attempts: 0,
+            status: 'pending',
+          });
+        }
+      }
       if (navigator.onLine && auth.currentUser) {
         await setDoc(doc(db, 'transactions', txId), { ...tx, createdAt: serverTimestamp() });
       }
       await recordActivity(direction === 'in' ? 'Cash In Entry' : 'Cash Out Entry', 'accounting', `${description} · PKR ${amount}`);
       await refreshLocalData();
     },
-    [currentUser, state.bankAccounts, recordActivity, refreshLocalData]
+    [currentUser, state.bankAccounts, state.cashSessions, recordActivity, refreshLocalData]
   );
 
   const openCashSession = useCallback(
@@ -2297,6 +2635,17 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notifyToast('success', 'Starter Catalog Added', 'Sample Jampur trading products, customers, and suppliers are ready.');
   }, [currentUser, refreshLocalData, notifyToast]);
 
+  const seedPack = useCallback(
+    async (packId: CatalogPackId): Promise<number> => {
+      if (!currentUser) return 0;
+      const count = await seedCatalogPack(packId, currentUser.uid);
+      await refreshLocalData();
+      notifyToast('success', 'Store Pack Loaded', `Added ${count} products into your inventory (offline-ready).`);
+      return count;
+    },
+    [currentUser, refreshLocalData, notifyToast]
+  );
+
   const exportBackupJson = useCallback(() => {
     return JSON.stringify(
       {
@@ -2345,6 +2694,16 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isAuthenticated: !!currentUser && !deviceRevoked,
     isOfflineSession,
     currentUser,
+    ownerUser,
+    activeOperator,
+    counterOperators,
+    upsertCounterOperator,
+    deleteCounterOperator,
+    switchActiveOperator,
+    branches,
+    activeBranch,
+    addBranch,
+    setActiveBranch,
     deviceId,
     deviceRevoked,
     isOnline,
@@ -2353,6 +2712,9 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastSyncAt,
     lastSyncError,
     offlineHint,
+    activeOfflineSession,
+    storeExtras,
+    updateStoreExtras,
     theme,
     toggleTheme,
     lang,
@@ -2369,6 +2731,8 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notifyToast,
     loginWithGoogle,
     unlockWithOfflinePin,
+    resumeOfflineSession,
+    activateOfflineMode,
     setupDevicePin,
     logout,
     syncNow,
@@ -2414,6 +2778,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateSettings,
     resolveConflict,
     seedStarterCatalog,
+    seedPack,
     exportBackupJson,
     restoreBackupJson,
   };

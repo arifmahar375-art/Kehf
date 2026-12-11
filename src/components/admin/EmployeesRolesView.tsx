@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Plus, Shield, UserPlus, X } from 'lucide-react';
+import { ArrowRightLeft, Clock, KeyRound, Plus, Shield, Trash2, UserPlus, X } from 'lucide-react';
 import { useErp } from '../../context/ErpContext.tsx';
 import { ALL_MODULES } from '../../lib/defaults.ts';
 import { formatDateTimeKarachi, formatPKR, sanitizeId } from '../../utils/formatters.ts';
@@ -15,11 +15,17 @@ export const EmployeesRolesView: React.FC = () => {
     sales,
     activityLogs,
     currentUser,
+    activeOperator,
+    counterOperators,
+    branches,
     settings,
     can,
     inviteEmployee,
     updateEmployeeRole,
     upsertRole,
+    upsertCounterOperator,
+    deleteCounterOperator,
+    switchActiveOperator,
     clockAttendance,
     notifyToast,
   } = useErp();
@@ -29,6 +35,12 @@ export const EmployeesRolesView: React.FC = () => {
   const [invEmail, setInvEmail] = useState('');
   const [invName, setInvName] = useState('');
   const [invRoleId, setInvRoleId] = useState('cashier');
+
+  const [showCounterModal, setShowCounterModal] = useState(false);
+  const [opName, setOpName] = useState('');
+  const [opRoleId, setOpRoleId] = useState('cashier');
+  const [opPin, setOpPin] = useState('');
+  const [opBranch, setOpBranch] = useState(branches[0]?.name || 'Main');
 
   const [editingRole, setEditingRole] = useState<RoleRecord | null>(null);
 
@@ -96,6 +108,28 @@ export const EmployeesRolesView: React.FC = () => {
     notifyToast('success', 'Role Saved', `Permissions updated for ${editingRole.name}.`);
   };
 
+  const handleCreateCounterStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!opName.trim()) return;
+    if (opPin.trim().length < 4) {
+      notifyToast('warning', 'PIN Required', 'Enter a 4–8 digit PIN for this staff user.');
+      return;
+    }
+    const role = roles.find((r) => r.id === opRoleId) ?? roles[0];
+    await upsertCounterOperator({
+      name: opName.trim(),
+      roleId: role.id,
+      roleName: role.name,
+      pin: opPin.trim(),
+      branchName: opBranch,
+      active: true,
+    });
+    setShowCounterModal(false);
+    setOpName('');
+    setOpPin('');
+    notifyToast('success', 'Counter User Created', `${opName.trim()} (${role.name}) can now access the counter.`);
+  };
+
   const mergedStaff = users.length > 0 ? users : staffDirectory.map((s) => ({ ...s, email: '—' }));
 
   return (
@@ -135,14 +169,24 @@ export const EmployeesRolesView: React.FC = () => {
             Clock In / Out
           </button>
           {isAdmin && tab === 'staff' && (
-            <button
-              type="button"
-              onClick={() => setShowInvite(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0C3B2E] px-4 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              Invite Staff
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setShowCounterModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5B84B] px-3.5 py-2 text-xs font-bold text-[#0A291F] hover:bg-[#d8ab3e] cursor-pointer whitespace-nowrap"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Add Counter User (PIN)
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowInvite(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0C3B2E] px-4 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Invite Google User
+              </button>
+            </>
           )}
           {isAdmin && tab === 'roles' && (
             <button
@@ -160,6 +204,117 @@ export const EmployeesRolesView: React.FC = () => {
       {/* Staff Tab */}
       {tab === 'staff' && (
         <div className="space-y-5">
+          {/* Counter Staff PIN Accounts (Shared Counter / Multi-Staff Access) */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131C28] overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-display text-sm font-bold">Counter User Access (Shared Terminal &amp; Role PINs)</h4>
+                <p className="text-xs text-slate-500">
+                  Create Cashier, Manager, or Stock accounts with individual PINs to restrict menus, hide costs, and track who issued each bill.
+                </p>
+              </div>
+              {activeOperator && (
+                <button
+                  type="button"
+                  onClick={() => void switchActiveOperator(null)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-300 cursor-pointer"
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                  Return to Owner
+                </button>
+              )}
+            </div>
+            {counterOperators.length === 0 ? (
+              <div className="p-5 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-3">
+                <span>No counter staff PIN users added yet. Add a Cashier or Manager to share this register safely.</span>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCounterModal(true)}
+                    className="rounded-lg bg-[#0C3B2E] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    + Create First Counter User
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0E1520] text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">Staff User</th>
+                      <th className="px-4 py-2.5 font-medium">Access Role</th>
+                      <th className="px-4 py-2.5 font-medium">Branch</th>
+                      <th className="px-4 py-2.5 font-medium">Status</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Terminal Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {counterOperators.map((op) => {
+                      const isCurrent = activeOperator?.id === op.id;
+                      return (
+                        <tr key={op.id}>
+                          <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
+                            {op.name} {isCurrent ? '· Active Now' : ''}
+                          </td>
+                          <td className="px-4 py-3 font-medium">{op.roleName}</td>
+                          <td className="px-4 py-3 text-slate-500">{op.branchName || 'Main'}</td>
+                          <td className="px-4 py-3">
+                            <span className={op.active ? 'text-emerald-600 font-semibold' : 'text-rose-500 font-semibold'}>
+                              {op.active ? 'Active' : 'Suspended'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              {op.active && !isCurrent && (
+                                <button
+                                  type="button"
+                                  onClick={() => void switchActiveOperator(op.id)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#0C3B2E] px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                                >
+                                  <ArrowRightLeft className="h-3 w-3" />
+                                  Switch User
+                                </button>
+                              )}
+                              {isAdmin && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void upsertCounterOperator({
+                                        id: op.id,
+                                        name: op.name,
+                                        roleId: op.roleId,
+                                        roleName: op.roleName,
+                                        branchName: op.branchName,
+                                        active: !op.active,
+                                      })
+                                    }
+                                    className="rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] cursor-pointer"
+                                  >
+                                    {op.active ? 'Suspend' : 'Enable'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteCounterOperator(op.id)}
+                                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    aria-label="Remove counter user"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131C28] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -483,6 +638,92 @@ export const EmployeesRolesView: React.FC = () => {
               </button>
               <button type="submit" className="rounded-lg bg-[#0C3B2E] px-4 py-2 text-xs font-semibold text-white cursor-pointer">
                 Save Role
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* Add Counter Staff PIN Modal */}
+      {showCounterModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
+          <form
+            onSubmit={(e) => void handleCreateCounterStaff(e)}
+            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131C28] p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-sm font-bold">Add Counter Staff User &amp; PIN</h3>
+              <button type="button" onClick={() => setShowCounterModal(false)} className="p-1 text-slate-400 cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium mb-1">Staff Name *</label>
+                <input
+                  required
+                  value={opName}
+                  onChange={(e) => setOpName(e.target.value)}
+                  placeholder="e.g. Bilal Cashier"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090E14] px-3 py-2"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-medium mb-1">Role Access</label>
+                  <select
+                    value={opRoleId}
+                    onChange={(e) => setOpRoleId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090E14] px-3 py-2"
+                  >
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">Branch</label>
+                  <select
+                    value={opBranch}
+                    onChange={(e) => setOpBranch(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090E14] px-3 py-2"
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.name}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Counter Access PIN (4–8 digits) *</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  required
+                  minLength={4}
+                  value={opPin}
+                  onChange={(e) => setOpPin(e.target.value)}
+                  placeholder="e.g. 1234"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090E14] px-3 py-2 font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCounterModal(false)}
+                className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#0C3B2E] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Create User
               </button>
             </div>
           </form>

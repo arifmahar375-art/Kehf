@@ -6,9 +6,14 @@ import { CustomersView } from './CustomersView.tsx';
 import { SuppliersView } from './SuppliersView.tsx';
 import { Tilt3DCard } from '../common/Tilt3DCard.tsx';
 
-export const PartyView: React.FC = () => {
+export const PartyView: React.FC<{ initialTab?: 'customers' | 'suppliers' }> = ({
+  initialTab = 'customers',
+}) => {
   const { customers, suppliers, settings } = useErp();
-  const [subTab, setSubTab] = useState<'customers' | 'suppliers'>('customers');
+  const [subTab, setSubTab] = useState<'customers' | 'suppliers'>(initialTab);
+  React.useEffect(() => {
+    setSubTab(initialTab);
+  }, [initialTab]);
 
   const totalReceivable = useMemo(
     () => customers.reduce((s, c) => s + Math.max(0, c.outstandingBalance), 0),

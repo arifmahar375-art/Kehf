@@ -5,6 +5,7 @@ import autoTable from 'jspdf-autotable';
 import type { BusinessSettings, InvoiceFormat, Sale } from '../../types/erp.ts';
 import { formatDateTimeKarachi, formatPKR } from '../../utils/formatters.ts';
 import { BarcodeSvg } from '../common/BarcodeSvg.tsx';
+import { SimpleQrSvg } from '../common/SimpleQrSvg.tsx';
 import { SignatureModal } from '../common/SignatureModal.tsx';
 import { useErp } from '../../context/ErpContext.tsx';
 
@@ -44,12 +45,19 @@ function numberToWords(n: number): string {
 }
 
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onClose }) => {
-  const { lang, mediaMap, customers } = useErp();
+  const { lang, mediaMap, customers, storeExtras } = useErp();
   const [format, setFormat] = useState<InvoiceFormat>(settings.defaultInvoiceFormat || 'a4');
   const [showSignatureModal, setShowSignatureModal] = useState(false);
 
   const attachedImage = mediaMap[`sale_${sale.id}`];
   const signatureSrc = mediaMap['business_signature'] || settings.signatureDataUrl || '';
+  const qrPayload = useMemo(
+    () =>
+      storeExtras.raastId
+        ? `RAAST:${storeExtras.raastId}|INV:${sale.invoiceNumber}|AMT:${Math.round(sale.grandTotal)}`
+        : '',
+    [storeExtras.raastId, sale.invoiceNumber, sale.grandTotal]
+  );
 
   const customerProfile = useMemo(
     () => customers.find((c) => c.id === sale.customerId),
@@ -290,7 +298,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
       : 'CREDIT DUE';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-5">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-2 sm:p-5">
       <div className="w-full max-w-4xl rounded-2xl border border-slate-700/60 bg-white dark:bg-[#0D131C] shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131C28] px-5 py-3.5 shrink-0">
@@ -383,6 +391,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
                 <p className="text-[10px] text-slate-500">
                   {settings.email} {settings.phone ? `· ${settings.phone}` : ''}
                 </p>
+                {(storeExtras.ntnNumber || storeExtras.fbrPosId) && (
+                  <p className="text-[9px] font-mono text-slate-600 mt-0.5">
+                    {storeExtras.ntnNumber ? `NTN: ${storeExtras.ntnNumber}` : ''}
+                    {storeExtras.ntnNumber && storeExtras.fbrPosId ? ' · ' : ''}
+                    {storeExtras.fbrPosId ? `FBR POS: ${storeExtras.fbrPosId}` : ''}
+                  </p>
+                )}
                 <p className="mt-2 font-bold text-[#0C3B2E] uppercase tracking-wider">
                   {sale.status === 'cancelled' ? 'CANCELLED RECEIPT' : 'SALES RECEIPT'}
                 </p>
@@ -471,6 +486,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
               )}
 
               <div className="mt-4 pt-3 border-t border-dashed border-slate-400 text-center space-y-2.5 pb-1">
+                {storeExtras.showQrOnInvoice && qrPayload && (
+                  <div className="flex flex-col items-center py-1">
+                    <SimpleQrSvg value={qrPayload} size={74} label={`Raast: ${storeExtras.raastId}`} />
+                  </div>
+                )}
                 <p className="text-[10px] text-slate-600 leading-snug">
                   {settings.invoiceFooter || 'Thank you for shopping at Kahf Traders!'}
                 </p>
@@ -506,6 +526,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
                     <p className="text-[11px] text-emerald-100/85 mt-0.5">
                       {settings.email} {settings.phone ? `· ${settings.phone}` : ''}
                     </p>
+                    {(storeExtras.ntnNumber || storeExtras.fbrPosId) && (
+                      <p className="text-[10px] font-mono text-[#E5C158] mt-0.5">
+                        {storeExtras.ntnNumber ? `NTN: ${storeExtras.ntnNumber}` : ''}
+                        {storeExtras.ntnNumber && storeExtras.fbrPosId ? ' · ' : ''}
+                        {storeExtras.fbrPosId ? `FBR POS ID: ${storeExtras.fbrPosId}` : ''}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -724,9 +751,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
                   </svg>
                 </div>
 
-                {/* Scannable Barcode */}
-                <div className="flex flex-col items-end justify-end pb-0.5">
-                  <BarcodeSvg value={sale.invoiceNumber} height={32} />
+                {/* Raast Payment QR + Scannable Barcode */}
+                <div className="flex items-end gap-4 pb-0.5">
+                  {storeExtras.showQrOnInvoice && qrPayload && (
+                    <SimpleQrSvg value={qrPayload} size={78} label={`Raast: ${storeExtras.raastId}`} />
+                  )}
+                  <div className="flex flex-col items-end justify-end">
+                    <BarcodeSvg value={sale.invoiceNumber} height={32} />
+                  </div>
                 </div>
               </div>
 

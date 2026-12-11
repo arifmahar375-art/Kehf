@@ -28,7 +28,7 @@ export const PwaStatusBar: React.FC = () => {
   if (!needRefresh && !offlineReady) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 z-50 max-w-sm">
+    <div className="fixed bottom-20 lg:bottom-4 left-4 z-[55] max-w-sm print:hidden">
       {needRefresh ? (
         <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0C3B2E] text-white shadow-xl border border-[#C6A24B]/40">
           <RefreshCw className="w-5 h-5 text-[#E5C158] shrink-0" />

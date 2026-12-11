@@ -12,6 +12,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import { CATALOG_PACKS, type CatalogPackId } from './catalogPacks.ts';
 import { db, auth } from './firebase.ts';
 import {
   deleteFromStore,
@@ -267,7 +268,75 @@ export async function bootstrapUserAndWorkspace(firebaseUser: {
     });
   }
 
+  // Cache signed-in profile & device locally in IndexedDB for seamless offline boot
+  await putToStore('users', profile);
+  await putToStore('devices', device);
+
   return { profile, device, revoked: false };
+}
+
+export async function bootstrapLocalOfflineWorkspace(ownerName?: string): Promise<UserProfile> {
+  const deviceId = getOrCreateDeviceId();
+  const existingSettings = await getFromStore<BusinessSettings & { id: string }>('settings', 'primary');
+
+  if (!existingSettings) {
+    await putToStore('settings', { ...DEFAULT_BUSINESS_SETTINGS, id: 'primary' });
+  }
+
+  const existingRoles = await getAllFromStore<RoleRecord>('roles');
+  if (existingRoles.length === 0) {
+    await putManyToStore('roles', SYSTEM_ROLES);
+  }
+
+  const existingAccounts = await getAllFromStore<BankAccount>('bankAccounts');
+  if (existingAccounts.length === 0) {
+    await putManyToStore('bankAccounts', DEFAULT_BANK_ACCOUNTS);
+  }
+
+  const existingCategories = await getAllFromStore<ProductCategory>('categories');
+  if (existingCategories.length === 0) {
+    await putManyToStore('categories', DEFAULT_PRODUCT_CATEGORIES);
+  }
+
+  const existingExpCategories = await getAllFromStore<ExpenseCategory>('expenseCategories');
+  if (existingExpCategories.length === 0) {
+    await putManyToStore('expenseCategories', DEFAULT_EXPENSE_CATEGORIES);
+  }
+
+  const existingUnits = await getAllFromStore<ProductUnit>('units');
+  if (existingUnits.length === 0) {
+    await putManyToStore('units', DEFAULT_PRODUCT_UNITS);
+  }
+
+  const existingUsers = await getAllFromStore<UserProfile>('users');
+  const existingAdmin = existingUsers.find((u) => u.roleId === 'admin' && u.active);
+
+  const profile: UserProfile = existingAdmin ?? {
+    uid: 'local_offline_owner',
+    name: ownerName?.trim() || existingSettings?.ownerName || DEFAULT_BUSINESS_SETTINGS.ownerName,
+    email: existingSettings?.email || DEFAULT_BUSINESS_SETTINGS.email,
+    roleId: 'admin',
+    roleName: 'Admin',
+    active: true,
+  };
+
+  await putToStore('users', profile);
+
+  const existingDevice = await getFromStore<DeviceRecord>('devices', deviceId);
+  if (!existingDevice) {
+    await putToStore('devices', {
+      id: deviceId,
+      deviceName: detectDeviceName(),
+      platform: detectPlatform(),
+      ownerUid: profile.uid,
+      ownerEmail: profile.email,
+      revoked: false,
+      pendingSyncCount: 0,
+      lastSyncAt: new Date().toISOString(),
+    });
+  }
+
+  return profile;
 }
 
 export async function pullAllFromCloud(roleId: string, uid: string): Promise<void> {
@@ -752,135 +821,67 @@ export async function processSyncQueue(
   return { synced, conflicts, errors, revoked: false };
 }
 
+export async function seedCatalogPack(packId: CatalogPackId, uid: string): Promise<number> {
+  const pack = CATALOG_PACKS.find((p) => p.id === packId) ?? CATALOG_PACKS[0];
+  const nowIso = new Date().toISOString();
+  const packProducts = pack.buildProducts(uid);
+
+  await putManyToStore('categories', pack.categories);
+  await putManyToStore('products', packProducts);
+
+  if (navigator.onLine && auth.currentUser) {
+    try {
+      const batch = writeBatch(db);
+      for (const c of pack.categories) {
+        batch.set(doc(db, 'product_categories', c.id), {
+          ...c,
+          createdAt: serverTimestamp(),
+        });
+      }
+      for (const p of packProducts) {
+        batch.set(doc(db, 'products', p.id), {
+          ...p,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      const logId = sanitizeId('act');
+      batch.set(doc(db, 'activity_logs', logId), {
+        id: logId,
+        uid,
+        userName: auth.currentUser.displayName || 'Staff',
+        action: `Loaded ${pack.title} Pack`,
+        module: 'inventory',
+        details: `Added ${packProducts.length} items from ${pack.title} at ${nowIso}.`,
+        deviceId: getOrCreateDeviceId(),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return packProducts.length;
+    } catch {
+      // Fallback to syncQueue when online commit fails
+    }
+  }
+
+  for (const p of packProducts) {
+    await enqueueSyncItem({
+      id: sanitizeId('sq'),
+      operation: 'product_upsert',
+      collection: 'products',
+      documentId: p.id,
+      payload: p as unknown as Record<string, unknown>,
+      createdAtIso: nowIso,
+      attempts: 0,
+      status: 'pending',
+    });
+  }
+  return packProducts.length;
+}
+
 export async function seedSampleJampurCatalog(uid: string): Promise<void> {
   const nowIso = new Date().toISOString();
-  const sampleProducts: Product[] = [
-    {
-      id: 'prod_basmati_25kg',
-      name: 'Super Kernel Basmati Rice (25 kg Bag)',
-      sku: 'KT-GRN-001',
-      barcode: '8961000010012',
-      categoryId: 'cat_grains',
-      categoryName: 'Grains & Commodities',
-      brandName: 'Kahf Select',
-      unit: 'Bag',
-      purchasePrice: 6850,
-      retailPrice: 7450,
-      wholesalePrice: 7150,
-      taxRate: 0,
-      stockQuantity: 48,
-      minStockAlert: 10,
-      maxStockLimit: 200,
-      variation: '25 kg',
-      batchNumber: 'B-2612-A',
-      active: true,
-      updatedByUid: uid,
-    },
-    {
-      id: 'prod_atta_20kg',
-      name: 'Fine Chakki Wheat Flour (20 kg)',
-      sku: 'KT-GRN-002',
-      barcode: '8961000010029',
-      categoryId: 'cat_grains',
-      categoryName: 'Grains & Commodities',
-      brandName: 'Jampur Mills',
-      unit: 'Bag',
-      purchasePrice: 2450,
-      retailPrice: 2700,
-      wholesalePrice: 2580,
-      taxRate: 0,
-      stockQuantity: 75,
-      minStockAlert: 15,
-      maxStockLimit: 300,
-      variation: '20 kg',
-      batchNumber: 'B-2612-B',
-      active: true,
-      updatedByUid: uid,
-    },
-    {
-      id: 'prod_sugar_50kg',
-      name: 'Refined White Sugar (50 kg)',
-      sku: 'KT-GRC-003',
-      barcode: '8961000010036',
-      categoryId: 'cat_grocery',
-      categoryName: 'General Grocery & Oils',
-      brandName: 'Indus Sugar',
-      unit: 'Sack',
-      purchasePrice: 6600,
-      retailPrice: 7100,
-      wholesalePrice: 6850,
-      taxRate: 0,
-      stockQuantity: 32,
-      minStockAlert: 8,
-      maxStockLimit: 150,
-      variation: '50 kg',
-      active: true,
-      updatedByUid: uid,
-    },
-    {
-      id: 'prod_oil_5l',
-      name: 'Pure Cooking Oil Bottle (5 Litre)',
-      sku: 'KT-GRC-004',
-      barcode: '8961000010043',
-      categoryId: 'cat_grocery',
-      categoryName: 'General Grocery & Oils',
-      brandName: 'Dalda',
-      unit: 'Bottle',
-      purchasePrice: 2350,
-      retailPrice: 2590,
-      wholesalePrice: 2480,
-      taxRate: 0,
-      stockQuantity: 64,
-      minStockAlert: 12,
-      maxStockLimit: 250,
-      variation: '5 L',
-      expiryDate: '10-12-2027',
-      active: true,
-      updatedByUid: uid,
-    },
-    {
-      id: 'prod_dap_50kg',
-      name: 'DAP Fertilizer Bag (50 kg)',
-      sku: 'KT-AGR-005',
-      barcode: '8961000010050',
-      categoryId: 'cat_agri',
-      categoryName: 'Agri Inputs & Hardware',
-      brandName: 'Fauji Fertilizer',
-      unit: 'Bag',
-      purchasePrice: 11400,
-      retailPrice: 12100,
-      wholesalePrice: 11800,
-      taxRate: 0,
-      stockQuantity: 18,
-      minStockAlert: 20,
-      maxStockLimit: 200,
-      variation: '50 kg',
-      batchNumber: 'FF-992',
-      active: true,
-      updatedByUid: uid,
-    },
-    {
-      id: 'prod_tea_900g',
-      name: 'Tapal Danedar Tea Pack (900 g)',
-      sku: 'KT-BEV-006',
-      barcode: '8961000010067',
-      categoryId: 'cat_beverages',
-      categoryName: 'Beverages & Dairy',
-      brandName: 'Tapal',
-      unit: 'Pack',
-      purchasePrice: 1380,
-      retailPrice: 1550,
-      wholesalePrice: 1460,
-      taxRate: 0,
-      stockQuantity: 54,
-      minStockAlert: 10,
-      maxStockLimit: 180,
-      variation: '900 g',
-      expiryDate: '15-08-2027',
-      active: true,
-      updatedByUid: uid,
-    },
-  ];
+  const jampurPack = CATALOG_PACKS[0];
+  const sampleProducts = jampurPack.buildProducts(uid);
 
   const sampleCustomers: Customer[] = [
     {
@@ -929,55 +930,86 @@ export async function seedSampleJampurCatalog(uid: string): Promise<void> {
     },
   ];
 
+  await putManyToStore('categories', jampurPack.categories);
   await putManyToStore('products', sampleProducts);
   await putManyToStore('customers', sampleCustomers);
   await putManyToStore('suppliers', sampleSuppliers);
 
   if (navigator.onLine && auth.currentUser) {
-    const batch = writeBatch(db);
-    for (const p of sampleProducts) {
-      batch.set(doc(db, 'products', p.id), {
-        ...p,
+    try {
+      const batch = writeBatch(db);
+      for (const p of sampleProducts) {
+        batch.set(doc(db, 'products', p.id), {
+          ...p,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      for (const c of sampleCustomers) {
+        batch.set(doc(db, 'customers', c.id), {
+          ...c,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      for (const s of sampleSuppliers) {
+        batch.set(doc(db, 'suppliers', s.id), {
+          ...s,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      const notifId = sanitizeId('notif');
+      batch.set(doc(db, 'notifications', notifId), {
+        id: notifId,
+        type: 'low_stock',
+        title: 'Low Stock Alert: DAP Fertilizer Bag',
+        message: 'DAP Fertilizer Bag (50 kg) has 18 bags remaining (below threshold of 20).',
+        read: false,
+        createdByUid: uid,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
-    }
-    for (const c of sampleCustomers) {
-      batch.set(doc(db, 'customers', c.id), {
-        ...c,
+      const logId = sanitizeId('act');
+      batch.set(doc(db, 'activity_logs', logId), {
+        id: logId,
+        uid,
+        userName: 'Khalil Ur Rehman',
+        action: 'Initialized Starter Catalog',
+        module: 'inventory',
+        details: `Added ${sampleProducts.length} products, ${sampleCustomers.length} customers, ${sampleSuppliers.length} suppliers at ${nowIso}.`,
+        deviceId: getOrCreateDeviceId(),
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
+      await batch.commit();
+      return;
+    } catch {
+      // Queue for cloud sync when back online
     }
-    for (const s of sampleSuppliers) {
-      batch.set(doc(db, 'suppliers', s.id), {
-        ...s,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    const notifId = sanitizeId('notif');
-    batch.set(doc(db, 'notifications', notifId), {
-      id: notifId,
-      type: 'low_stock',
-      title: 'Low Stock Alert: DAP Fertilizer Bag',
-      message: 'DAP Fertilizer Bag (50 kg) has 18 bags remaining (below threshold of 20).',
-      read: false,
-      createdByUid: uid,
-      createdAt: serverTimestamp(),
+  }
+
+  for (const p of sampleProducts) {
+    await enqueueSyncItem({
+      id: sanitizeId('sq'),
+      operation: 'product_upsert',
+      collection: 'products',
+      documentId: p.id,
+      payload: p as unknown as Record<string, unknown>,
+      createdAtIso: nowIso,
+      attempts: 0,
+      status: 'pending',
     });
-    const logId = sanitizeId('act');
-    batch.set(doc(db, 'activity_logs', logId), {
-      id: logId,
-      uid,
-      userName: 'Khalil Ur Rehman',
-      action: 'Initialized Starter Catalog',
-      module: 'inventory',
-      details: `Added ${sampleProducts.length} products, ${sampleCustomers.length} customers, ${sampleSuppliers.length} suppliers at ${nowIso}.`,
-      deviceId: getOrCreateDeviceId(),
-      createdAt: serverTimestamp(),
+  }
+  for (const c of sampleCustomers) {
+    await enqueueSyncItem({
+      id: sanitizeId('sq'),
+      operation: 'customer_create',
+      collection: 'customers',
+      documentId: c.id,
+      payload: c as unknown as Record<string, unknown>,
+      createdAtIso: nowIso,
+      attempts: 0,
+      status: 'pending',
     });
-    await batch.commit();
   }
 }
 

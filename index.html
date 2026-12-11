@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
     <title>Kahf Traders POS &amp; ERP</title>
     <meta name="description" content="Enterprise-grade offline-first Point of Sale and Business ERP Management System for Kahf Traders, Jampur, Pakistan." />
     <meta property="og:title" content="Kahf Traders POS &amp; ERP" />
@@ -20,6 +20,18 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      window.__kahfDeferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__kahfDeferredInstallPrompt = e;
+        window.dispatchEvent(new CustomEvent('kahf-pwa-installable'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__kahfDeferredInstallPrompt = null;
+        window.dispatchEvent(new CustomEvent('kahf-pwa-installed'));
+      });
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 dark:bg-[#090E14] dark:text-slate-100 antialiased selection:bg-[#0C3B2E] selection:text-white">
     <div id="root"></div>

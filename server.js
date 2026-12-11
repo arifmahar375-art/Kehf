@@ -17,12 +17,18 @@ app.use(
   express.static(distDir, {
     setHeaders(res, filePath) {
       const base = path.basename(filePath);
-      if (
-        base === 'index.html' ||
-        base === 'sw.js' ||
-        base === 'manifest.webmanifest' ||
-        base.startsWith('workbox-')
-      ) {
+      if (base === 'manifest.webmanifest') {
+        res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        return;
+      }
+      if (base === 'sw.js' || base.startsWith('workbox-')) {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Service-Worker-Allowed', '/');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        return;
+      }
+      if (base === 'index.html') {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       } else {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');

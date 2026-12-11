@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
   Laptop,
+  Plus,
   RefreshCw,
   ShieldBan,
   ShieldCheck,
@@ -26,16 +28,85 @@ export const DevicesSyncView: React.FC = () => {
     lastSyncError,
     currentUser,
     settings,
+    branches,
+    activeBranch,
+    addBranch,
+    setActiveBranch,
     syncNow,
     toggleDeviceRevoke,
     resolveConflict,
+    notifyToast,
   } = useErp();
 
+  const [branchName, setBranchName] = useState('');
+  const [branchCity, setBranchCity] = useState('');
   const isAdmin = currentUser?.roleId === 'admin';
   const unresolvedConflicts = syncConflicts.filter((c) => !c.resolved);
 
+  const handleAddBranch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!branchName.trim()) return;
+    const created = addBranch(branchName.trim(), branchCity.trim() || settings.location);
+    setActiveBranch(created.name);
+    setBranchName('');
+    setBranchCity('');
+    notifyToast('success', 'Branch Added', `${created.name} is now active on this terminal.`);
+  };
+
   return (
     <div className="space-y-6">
+      {/* Shop Branches */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131C28] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-[#C6A24B]" />
+            <div>
+              <h3 className="font-display text-sm font-bold">Shop Branches &amp; Counters</h3>
+              <p className="text-xs text-slate-500">Select which branch this terminal is billing under or add a new branch.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {branches.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setActiveBranch(b.name)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                  activeBranch === b.name
+                    ? 'bg-[#0C3B2E] text-white border-[#C6A24B]'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {b.name} · {b.city}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {isAdmin && (
+          <form onSubmit={handleAddBranch} className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+            <input
+              value={branchName}
+              onChange={(e) => setBranchName(e.target.value)}
+              placeholder="New branch name (e.g. Grain Market)"
+              className="flex-1 min-w-[180px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090E14] px-3 py-2"
+            />
+            <input
+              value={branchCity}
+              onChange={(e) => setBranchCity(e.target.value)}
+              placeholder="City / Area (e.g. Jampur)"
+              className="w-40 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090E14] px-3 py-2"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0C3B2E] px-3.5 py-2 font-semibold text-white cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Branch
+            </button>
+          </form>
+        )}
+      </div>
+
       {/* Sync Health Banner */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131C28] p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">

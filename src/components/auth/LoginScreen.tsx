@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
 import { Lock, LogIn, ShieldAlert, Wifi, WifiOff, KeyRound, Sun, Moon, Languages } from 'lucide-react';
 import { useErp } from '../../context/ErpContext.tsx';
+import { auth } from '../../lib/firebase.ts';
 import { PWAInstallButton } from '../common/PWAInstallButton.tsx';
 
 export const LoginScreen: React.FC = () => {
   const {
     isOnline,
     offlineHint,
+    activeOfflineSession,
     deviceRevoked,
     loginWithGoogle,
     unlockWithOfflinePin,
+    resumeOfflineSession,
+    activateOfflineMode,
     theme,
     toggleTheme,
     toggleLang,
@@ -27,7 +31,13 @@ export const LoginScreen: React.FC = () => {
     try {
       await loginWithGoogle();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed. Please try again.');
+      const msg = err instanceof Error ? err.message : 'Authentication failed. Please try again.';
+      if (msg.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setError(`UNAUTHORIZED_DOMAIN::${host}`);
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -50,8 +60,20 @@ export const LoginScreen: React.FC = () => {
     }
   };
 
+  const handleActivateOffline = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      await activateOfflineMode();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to activate offline workspace.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50 dark:bg-[#090E14] text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh flex flex-col lg:flex-row bg-slate-50 dark:bg-[#090E14] text-slate-900 dark:text-slate-100">
       {/* Left Brand Showcase */}
       <div className="lg:w-1/2 bg-gradient-to-br from-[#082c22] via-[#0C3B2E] to-[#145945] text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden">
         <div className="relative z-10 flex items-center justify-between gap-2">
@@ -146,8 +168,28 @@ export const LoginScreen: React.FC = () => {
           )}
 
           {error && (
-            <div className="mb-5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
-              {error}
+            <div className="mb-5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 p-3.5 text-xs text-red-700 dark:text-red-300 space-y-1.5">
+              {error.startsWith('UNAUTHORIZED_DOMAIN::') ? (
+                <>
+                  <p className="font-bold">
+                    Domain not authorized: <span className="font-mono">{error.replace('UNAUTHORIZED_DOMAIN::', '')}</span>
+                  </p>
+                  <p>
+                    Open Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains and add{' '}
+                    <span className="font-mono font-semibold">{error.replace('UNAUTHORIZED_DOMAIN::', '')}</span>.
+                  </p>
+                  <a
+                    href={`https://console.firebase.google.com/project/${auth.app.options.projectId || ''}/authentication/settings`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block font-semibold underline text-red-800 dark:text-red-200"
+                  >
+                    Open Firebase Authorized Domains &rarr;
+                  </a>
+                </>
+              ) : (
+                <p>{error}</p>
+              )}
             </div>
           )}
 
@@ -161,6 +203,31 @@ export const LoginScreen: React.FC = () => {
             <LogIn className="h-4 w-4" />
             {loading ? t('authenticating') : isOnline ? t('googleLoginBtn') : t('googleOfflineBtn')}
           </button>
+
+          {/* Direct Offline Mode Resume / Activation without needing internet or Firebase domain auth */}
+          <div className="mt-4">
+            {activeOfflineSession ? (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void resumeOfflineSession()}
+                className="w-full flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 px-4 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-200 transition cursor-pointer"
+              >
+                <WifiOff className="h-4 w-4" />
+                Continue in Offline Mode ({activeOfflineSession.name})
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleActivateOffline()}
+                className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#C6A24B]/60 bg-[#C6A24B]/15 hover:bg-[#C6A24B]/25 px-4 py-2.5 text-xs font-bold text-amber-900 dark:text-[#E5C158] transition cursor-pointer"
+              >
+                <WifiOff className="h-4 w-4" />
+                Activate Offline Mode (No Internet Required)
+              </button>
+            )}
+          </div>
 
           {/* Encrypted Offline PIN Unlock */}
           {offlineHint && (
@@ -193,9 +260,9 @@ export const LoginScreen: React.FC = () => {
             </div>
           )}
 
-          {!offlineHint && !isOnline && (
-            <div className="mt-5 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 p-3.5 text-xs text-amber-800 dark:text-amber-200">
-              First-time sign-in requires an internet connection. Once signed in, configure a Device PIN in Settings to enable offline terminal unlock.
+          {!offlineHint && !activeOfflineSession && (
+            <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 text-[11px] text-slate-600 dark:text-slate-300">
+              Offline Mode saves all bills, stock, and khata locally on this device and works without internet. You can sign in with Google anytime later to sync to cloud.
             </div>
           )}
         </div>

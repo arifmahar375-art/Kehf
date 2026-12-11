@@ -16,8 +16,9 @@ import { formatDateTimeKarachi, formatPKR } from '../../utils/formatters.ts';
 import type { Product, StockMovementType } from '../../types/erp.ts';
 import { BarcodeSvg } from '../common/BarcodeSvg.tsx';
 import { compressImageFileToDataUrl } from '../../lib/localMedia.ts';
+import { CATALOG_PACKS, type CatalogPackId } from '../../lib/catalogPacks.ts';
 
-export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'movements' | 'taxonomy' }> = ({
+export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'expiry' | 'movements' | 'taxonomy' }> = ({
   initialTab = 'catalog',
 }) => {
   const {
@@ -37,9 +38,10 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
     notifyToast,
     mediaMap,
     saveProductPhoto,
+    seedPack,
   } = useErp();
 
-  const [tab, setTab] = useState<'catalog' | 'alerts' | 'movements' | 'taxonomy'>(initialTab);
+  const [tab, setTab] = useState<'catalog' | 'alerts' | 'expiry' | 'movements' | 'taxonomy'>(initialTab);
   React.useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
@@ -68,8 +70,9 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       if (tab === 'alerts' && p.stockQuantity > p.minStockAlert) return false;
+      if (tab === 'expiry' && !p.expiryDate) return false;
       if (catFilter !== 'all' && p.categoryId !== catFilter) return false;
       if (!q) return true;
       return (
@@ -78,6 +81,10 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
         p.barcode.toLowerCase().includes(q)
       );
     });
+    if (tab === 'expiry') {
+      return [...list].sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''));
+    }
+    return list;
   }, [products, search, catFilter, tab]);
 
   const totalValuation = useMemo(
@@ -186,13 +193,14 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
     <div className="space-y-5">
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 dark:bg-[#131C28] p-1">
+        <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 dark:bg-[#131C28] p-1 overflow-x-auto">
           {(
             [
               { id: 'catalog', label: `All Products (${products.length})` },
-              { id: 'alerts', label: `Low / Out Stock (${products.filter((p) => p.stockQuantity <= p.minStockAlert).length})` },
+              { id: 'alerts', label: `Low Stock (${products.filter((p) => p.stockQuantity <= p.minStockAlert).length})` },
+              { id: 'expiry', label: `Expiry Watch (${products.filter((p) => Boolean(p.expiryDate)).length})` },
               { id: 'movements', label: 'Stock History' },
-              { id: 'taxonomy', label: 'Categories, Brands & Units' },
+              { id: 'taxonomy', label: 'Categories & Units' },
             ] as const
           ).map((t) => (
             <button
@@ -210,7 +218,7 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
           ))}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="text-right hidden sm:block">
             <p className="text-[11px] text-slate-500">Inventory Valuation</p>
             <p className="font-mono text-sm font-bold text-slate-900 dark:text-white">
@@ -218,20 +226,40 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
             </p>
           </div>
           {canCreate && (
-            <button
-              type="button"
-              onClick={openNewProduct}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0C3B2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#125240] transition cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Product
-            </button>
+            <>
+              <select
+                aria-label="Load starter business catalog pack"
+                defaultValue=""
+                onChange={(e) => {
+                  const val = e.target.value as CatalogPackId | '';
+                  if (!val) return;
+                  e.target.value = '';
+                  void seedPack(val);
+                }}
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131C28] px-3 py-2 text-xs font-semibold cursor-pointer"
+              >
+                <option value="">+ Load Store Pack...</option>
+                {CATALOG_PACKS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={openNewProduct}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0C3B2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#125240] transition cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Product
+              </button>
+            </>
           )}
         </div>
       </div>
 
-      {/* Catalog / Alerts View */}
-      {(tab === 'catalog' || tab === 'alerts') && (
+      {/* Catalog / Alerts / Expiry View */}
+      {(tab === 'catalog' || tab === 'alerts' || tab === 'expiry') && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131C28] overflow-hidden">
           <div className="flex flex-wrap items-center gap-3 p-4 border-b border-slate-200 dark:border-slate-800">
             <div className="relative flex-1 min-w-[220px]">
@@ -264,7 +292,7 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
                 <tr>
                   <th className="px-4 py-3 font-medium">Product / SKU</th>
                   <th className="px-4 py-3 font-medium">Category &amp; Batch</th>
-                  <th className="px-4 py-3 font-medium text-right">Purchase</th>
+                  {canEdit && <th className="px-4 py-3 font-medium text-right">Purchase</th>}
                   <th className="px-4 py-3 font-medium text-right">Retail</th>
                   <th className="px-4 py-3 font-medium text-right">Wholesale</th>
                   <th className="px-4 py-3 font-medium text-right">Stock</th>
@@ -274,8 +302,10 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {filteredProducts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                      No products match the current filter.
+                    <td colSpan={canEdit ? 7 : 6} className="px-4 py-10 text-center text-slate-500">
+                      {tab === 'expiry'
+                        ? 'No products with expiry dates recorded yet. Edit a product or load the Pharmacy pack to track expiry dates.'
+                        : 'No products match the current filter.'}
                     </td>
                   </tr>
                 ) : (
@@ -306,9 +336,11 @@ export const InventoryView: React.FC<{ initialTab?: 'catalog' | 'alerts' | 'move
                             {p.brandName || 'Standard'} {p.batchNumber ? `· Batch ${p.batchNumber}` : ''} {p.expiryDate ? `· Exp ${p.expiryDate}` : ''}
                           </p>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono tabular-nums">
-                          {formatPKR(p.purchasePrice, settings.currency)}
-                        </td>
+                        {canEdit && (
+                          <td className="px-4 py-3 text-right font-mono tabular-nums">
+                            {formatPKR(p.purchasePrice, settings.currency)}
+                          </td>
+                        )}
                         <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
                           {formatPKR(p.retailPrice, settings.currency)}
                         </td>

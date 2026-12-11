@@ -293,3 +293,181 @@ export function getLastSyncTimestamp(): string | null {
 export function setLastSyncTimestamp(iso: string): void {
   localStorage.setItem('kahf_last_sync_at', iso);
 }
+
+export interface ActiveOfflineSessionCache {
+  uid: string;
+  email: string;
+  name: string;
+  roleId: string;
+  roleName: string;
+  deviceId: string;
+  cachedAt: number;
+}
+
+const ACTIVE_SESSION_KEY = 'kahf_active_session_cache';
+
+export function saveActiveOfflineSessionCache(profile: UserProfile, deviceId: string): void {
+  try {
+    const payload: ActiveOfflineSessionCache = {
+      uid: profile.uid,
+      email: profile.email,
+      name: profile.name,
+      roleId: profile.roleId,
+      roleName: profile.roleName,
+      deviceId,
+      cachedAt: Date.now(),
+    };
+    localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getActiveOfflineSessionCache(): ActiveOfflineSessionCache | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveOfflineSessionCache;
+    if (!parsed?.uid || !parsed?.email) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveOfflineSessionCache(): void {
+  try {
+    localStorage.removeItem(ACTIVE_SESSION_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+export interface StoreExtrasConfig {
+  raastId: string;
+  ntnNumber: string;
+  fbrPosId: string;
+  showQrOnInvoice: boolean;
+}
+
+const STORE_EXTRAS_KEY = 'kahf_store_extras';
+
+export function getStoreExtrasConfig(): StoreExtrasConfig {
+  try {
+    const raw = localStorage.getItem(STORE_EXTRAS_KEY);
+    if (!raw) {
+      return {
+        raastId: '',
+        ntnNumber: '',
+        fbrPosId: '',
+        showQrOnInvoice: true,
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<StoreExtrasConfig>;
+    return {
+      raastId: parsed.raastId ?? '',
+      ntnNumber: parsed.ntnNumber ?? '',
+      fbrPosId: parsed.fbrPosId ?? '',
+      showQrOnInvoice: parsed.showQrOnInvoice ?? true,
+    };
+  } catch {
+    return {
+      raastId: '',
+      ntnNumber: '',
+      fbrPosId: '',
+      showQrOnInvoice: true,
+    };
+  }
+}
+
+export function saveStoreExtrasConfig(next: StoreExtrasConfig): void {
+  try {
+    localStorage.setItem(STORE_EXTRAS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+}
+
+const COUNTER_OPERATORS_KEY = 'kahf_counter_operators';
+const ACTIVE_OPERATOR_KEY = 'kahf_active_operator_id';
+const SHOP_BRANCHES_KEY = 'kahf_shop_branches';
+const ACTIVE_BRANCH_KEY = 'kahf_active_branch';
+
+export function getCounterOperators(): import('../types/erp.ts').CounterOperator[] {
+  try {
+    const raw = localStorage.getItem(COUNTER_OPERATORS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCounterOperators(list: import('../types/erp.ts').CounterOperator[]): void {
+  try {
+    localStorage.setItem(COUNTER_OPERATORS_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore
+  }
+}
+
+export function getActiveOperatorId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_OPERATOR_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveOperatorId(id: string | null): void {
+  try {
+    if (id) {
+      localStorage.setItem(ACTIVE_OPERATOR_KEY, id);
+    } else {
+      localStorage.removeItem(ACTIVE_OPERATOR_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+const DEFAULT_BRANCHES: import('../types/erp.ts').ShopBranch[] = [
+  { id: 'branch_main', name: 'Main', city: 'Jampur', isMain: true },
+];
+
+export function getShopBranches(): import('../types/erp.ts').ShopBranch[] {
+  try {
+    const raw = localStorage.getItem(SHOP_BRANCHES_KEY);
+    if (!raw) return DEFAULT_BRANCHES;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_BRANCHES;
+  } catch {
+    return DEFAULT_BRANCHES;
+  }
+}
+
+export function saveShopBranches(branches: import('../types/erp.ts').ShopBranch[]): void {
+  try {
+    localStorage.setItem(SHOP_BRANCHES_KEY, JSON.stringify(branches));
+  } catch {
+    // Ignore
+  }
+}
+
+export function getActiveBranchName(): string {
+  try {
+    return localStorage.getItem(ACTIVE_BRANCH_KEY) || 'Main';
+  } catch {
+    return 'Main';
+  }
+}
+
+export function saveActiveBranchName(name: string): void {
+  try {
+    localStorage.setItem(ACTIVE_BRANCH_KEY, name);
+  } catch {
+    // Ignore
+  }
+}
+

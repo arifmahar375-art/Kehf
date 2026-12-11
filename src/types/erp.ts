@@ -21,9 +21,11 @@ export type NavKey =
   | 'classic_pos'
   | 'sales'
   | 'party'
+  | 'suppliers'
   | 'order_book'
   | 'products'
   | 'stock'
+  | 'expiry_watch'
   | 'order_stock'
   | 'reorder_stock'
   | 'barcode_labels'
@@ -37,6 +39,7 @@ export type NavKey =
   | 'reports'
   | 'admin_panel'
   | 'hr'
+  | 'devices'
   | 'security_pin'
   | 'settings';
 
@@ -74,6 +77,24 @@ export interface StaffDirectoryEntry {
   roleName: string;
   active: boolean;
   updatedAt?: unknown;
+}
+
+export interface CounterOperator {
+  id: string;
+  name: string;
+  roleId: string;
+  roleName: string;
+  pinHash?: string;
+  branchName?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface ShopBranch {
+  id: string;
+  name: string;
+  city: string;
+  isMain?: boolean;
 }
 
 export interface EmployeeInvite {

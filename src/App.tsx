@@ -1,16 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   Bell,
   BookMarked,
   BookOpen,
   Box,
+  CalendarClock,
+  Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ClipboardCheck,
   ClipboardList,
   FileBarChart2,
   Grid2x2,
+  Info,
+  KeyRound,
   Landmark,
   Languages,
   Layers,
@@ -21,27 +28,37 @@ import {
   Moon,
   PackagePlus,
   PieChart,
+  Plus,
   Printer,
+  QrCode,
   Receipt,
   RefreshCw,
+  Search,
   Settings,
+  ShieldCheck,
   ShoppingCart,
+  Sparkles,
+  Store,
   Sun,
   Tag,
   TrendingUp,
+  Truck,
+  UserCheck,
   Users,
+  Wallet,
   Wifi,
   WifiOff,
   X,
-  CheckCircle2,
-  Info,
 } from 'lucide-react';
 import { useErp } from './context/ErpContext.tsx';
-import type { ModuleKey, NavKey, Sale } from './types/erp.ts';
+import type { CounterOperator, ModuleKey, NavKey, Sale } from './types/erp.ts';
 import type { TranslationKey } from './lib/i18n.ts';
 import { formatDateDDMMYYYY, formatDateTimeKarachi } from './utils/formatters.ts';
 import { LoginScreen } from './components/auth/LoginScreen.tsx';
 import { PWAInstallButton } from './components/common/PWAInstallButton.tsx';
+import { MunshiDrawer } from './components/common/MunshiDrawer.tsx';
+import { PriceCheckModal } from './components/common/PriceCheckModal.tsx';
+import { ShiftDrawerModal } from './components/finance/ShiftDrawerModal.tsx';
 import { PosView } from './components/pos/PosView.tsx';
 import { ClassicPosView } from './components/pos/ClassicPosView.tsx';
 import { InventoryView } from './components/inventory/InventoryView.tsx';
@@ -58,51 +75,65 @@ import { RoznamchaView } from './components/finance/RoznamchaView.tsx';
 import { LedgerBookView } from './components/finance/LedgerBookView.tsx';
 import { ReportsView } from './components/reports/ReportsView.tsx';
 import { AdminPanelView } from './components/admin/AdminPanelView.tsx';
+import { DevicesSyncView } from './components/admin/DevicesSyncView.tsx';
 import { HrView } from './components/admin/HrView.tsx';
 import { SecurityPinView } from './components/admin/SecurityPinView.tsx';
 import { SettingsView } from './components/admin/SettingsView.tsx';
 
+type SidebarSectionKey = 'SELLING' | 'PRODUCTS & STOCK' | 'BUYING' | 'SHOP & MONEY' | 'ACCOUNT';
+
 interface NavItem {
   key: NavKey;
   permissionModule: ModuleKey;
-  labelKey: TranslationKey;
-  groupKey: 'grpMain' | 'grpSelling' | 'grpStockPurchases' | 'grpMoney' | 'grpTeamSettings';
+  labelKey?: TranslationKey;
+  fallbackLabel: string;
+  section: SidebarSectionKey;
   icon: React.FC<{ className?: string }>;
-  iconColor: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  // OVERVIEW (Top)
-  { key: 'admin_panel', permissionModule: 'dashboard', labelKey: 'nav_dashboard', groupKey: 'grpMain', icon: LayoutDashboard, iconColor: 'text-orange-500 dark:text-orange-400' },
-
   // SELLING
-  { key: 'mart_pos', permissionModule: 'pos', labelKey: 'nav_mart_pos', groupKey: 'grpSelling', icon: ShoppingCart, iconColor: 'text-sky-600 dark:text-sky-400' },
-  { key: 'classic_pos', permissionModule: 'pos', labelKey: 'nav_classic_pos', groupKey: 'grpSelling', icon: Grid2x2, iconColor: 'text-blue-600 dark:text-blue-400' },
-  { key: 'sales', permissionModule: 'sales', labelKey: 'nav_sales', groupKey: 'grpSelling', icon: Receipt, iconColor: 'text-cyan-600 dark:text-cyan-400' },
-  { key: 'party', permissionModule: 'customers', labelKey: 'nav_party', groupKey: 'grpSelling', icon: Users, iconColor: 'text-indigo-600 dark:text-indigo-400' },
-  { key: 'order_book', permissionModule: 'sales', labelKey: 'nav_order_book', groupKey: 'grpSelling', icon: ClipboardList, iconColor: 'text-sky-500 dark:text-sky-300' },
+  { key: 'admin_panel', permissionModule: 'dashboard', fallbackLabel: 'Dashboard', section: 'SELLING', icon: LayoutDashboard },
+  { key: 'sales', permissionModule: 'sales', fallbackLabel: 'Bills', section: 'SELLING', icon: Receipt },
+  { key: 'mart_pos', permissionModule: 'pos', fallbackLabel: 'Mart POS', section: 'SELLING', icon: ShoppingCart },
+  { key: 'classic_pos', permissionModule: 'pos', fallbackLabel: 'Classic POS', section: 'SELLING', icon: Grid2x2 },
+  { key: 'party', permissionModule: 'customers', fallbackLabel: 'Customers & khata', section: 'SELLING', icon: Users },
+  { key: 'order_book', permissionModule: 'sales', fallbackLabel: 'Order book', section: 'SELLING', icon: ClipboardList },
+  { key: 'accounts', permissionModule: 'accounting', fallbackLabel: 'Raast payments', section: 'SELLING', icon: QrCode },
 
-  // STOCK & PURCHASES
-  { key: 'products', permissionModule: 'inventory', labelKey: 'nav_products', groupKey: 'grpStockPurchases', icon: Tag, iconColor: 'text-emerald-600 dark:text-emerald-400' },
-  { key: 'stock', permissionModule: 'inventory', labelKey: 'nav_stock', groupKey: 'grpStockPurchases', icon: Box, iconColor: 'text-teal-600 dark:text-teal-400' },
-  { key: 'order_stock', permissionModule: 'purchases', labelKey: 'nav_order_stock', groupKey: 'grpStockPurchases', icon: ClipboardCheck, iconColor: 'text-emerald-600 dark:text-emerald-400' },
-  { key: 'reorder_stock', permissionModule: 'purchases', labelKey: 'nav_reorder_stock', groupKey: 'grpStockPurchases', icon: RefreshCw, iconColor: 'text-green-600 dark:text-green-400' },
-  { key: 'barcode_labels', permissionModule: 'inventory', labelKey: 'nav_barcode_labels', groupKey: 'grpStockPurchases', icon: Printer, iconColor: 'text-teal-600 dark:text-teal-400' },
-  { key: 'taxonomy', permissionModule: 'inventory', labelKey: 'nav_taxonomy', groupKey: 'grpStockPurchases', icon: Layers, iconColor: 'text-orange-500 dark:text-orange-400' },
-  { key: 'purchases', permissionModule: 'purchases', labelKey: 'nav_purchases', groupKey: 'grpStockPurchases', icon: PackagePlus, iconColor: 'text-emerald-600 dark:text-emerald-400' },
+  // PRODUCTS & STOCK
+  { key: 'products', permissionModule: 'inventory', fallbackLabel: 'Products', section: 'PRODUCTS & STOCK', icon: Tag },
+  { key: 'stock', permissionModule: 'inventory', fallbackLabel: 'Stock', section: 'PRODUCTS & STOCK', icon: Box },
+  { key: 'expiry_watch', permissionModule: 'inventory', fallbackLabel: 'Expiry watch', section: 'PRODUCTS & STOCK', icon: CalendarClock },
+  { key: 'barcode_labels', permissionModule: 'inventory', fallbackLabel: 'Print barcodes', section: 'PRODUCTS & STOCK', icon: Printer },
+  { key: 'taxonomy', permissionModule: 'inventory', fallbackLabel: 'Categories & units', section: 'PRODUCTS & STOCK', icon: Layers },
 
-  // MONEY
-  { key: 'accounts', permissionModule: 'accounting', labelKey: 'nav_accounts', groupKey: 'grpMoney', icon: Landmark, iconColor: 'text-indigo-600 dark:text-indigo-400' },
-  { key: 'expenses', permissionModule: 'expenses', labelKey: 'nav_expenses', groupKey: 'grpMoney', icon: PieChart, iconColor: 'text-rose-500 dark:text-rose-400' },
-  { key: 'investment', permissionModule: 'accounting', labelKey: 'nav_investment', groupKey: 'grpMoney', icon: TrendingUp, iconColor: 'text-violet-600 dark:text-violet-400' },
-  { key: 'roznamcha', permissionModule: 'accounting', labelKey: 'nav_roznamcha', groupKey: 'grpMoney', icon: BookOpen, iconColor: 'text-emerald-600 dark:text-emerald-400' },
-  { key: 'ledger_book', permissionModule: 'accounting', labelKey: 'nav_ledger_book', groupKey: 'grpMoney', icon: BookMarked, iconColor: 'text-green-600 dark:text-green-400' },
-  { key: 'reports', permissionModule: 'reports', labelKey: 'nav_reports', groupKey: 'grpMoney', icon: FileBarChart2, iconColor: 'text-amber-600 dark:text-amber-400' },
+  // BUYING
+  { key: 'suppliers', permissionModule: 'suppliers', fallbackLabel: 'Suppliers', section: 'BUYING', icon: Truck },
+  { key: 'purchases', permissionModule: 'purchases', fallbackLabel: 'Purchases', section: 'BUYING', icon: PackagePlus },
+  { key: 'order_stock', permissionModule: 'purchases', fallbackLabel: 'Orders to suppliers', section: 'BUYING', icon: ClipboardCheck },
+  { key: 'reorder_stock', permissionModule: 'purchases', fallbackLabel: 'Reorder stock', section: 'BUYING', icon: RefreshCw },
 
-  // TEAM & SETTINGS
-  { key: 'hr', permissionModule: 'employees', labelKey: 'nav_hr', groupKey: 'grpTeamSettings', icon: Users, iconColor: 'text-slate-600 dark:text-slate-300' },
-  { key: 'security_pin', permissionModule: 'pos', labelKey: 'nav_security_pin', groupKey: 'grpTeamSettings', icon: Lock, iconColor: 'text-slate-600 dark:text-slate-300' },
-  { key: 'settings', permissionModule: 'settings', labelKey: 'nav_settings', groupKey: 'grpTeamSettings', icon: Settings, iconColor: 'text-slate-500 dark:text-slate-400' },
+  // SHOP & MONEY
+  { key: 'hr', permissionModule: 'employees', fallbackLabel: 'Staff & access', section: 'SHOP & MONEY', icon: ShieldCheck },
+  { key: 'reports', permissionModule: 'reports', fallbackLabel: 'Reports', section: 'SHOP & MONEY', icon: FileBarChart2 },
+  { key: 'expenses', permissionModule: 'expenses', fallbackLabel: 'Expenses', section: 'SHOP & MONEY', icon: PieChart },
+  { key: 'roznamcha', permissionModule: 'accounting', fallbackLabel: 'Roznamcha', section: 'SHOP & MONEY', icon: BookOpen },
+  { key: 'ledger_book', permissionModule: 'accounting', fallbackLabel: 'Ledger book', section: 'SHOP & MONEY', icon: BookMarked },
+  { key: 'investment', permissionModule: 'accounting', fallbackLabel: 'Investment', section: 'SHOP & MONEY', icon: TrendingUp },
+  { key: 'devices', permissionModule: 'devices', fallbackLabel: 'Branches & devices', section: 'SHOP & MONEY', icon: Store },
+
+  // ACCOUNT
+  { key: 'settings', permissionModule: 'settings', fallbackLabel: 'Settings', section: 'ACCOUNT', icon: Settings },
+  { key: 'security_pin', permissionModule: 'pos', fallbackLabel: 'Security PIN', section: 'ACCOUNT', icon: Lock },
+];
+
+const SIDEBAR_SECTIONS: SidebarSectionKey[] = [
+  'SELLING',
+  'PRODUCTS & STOCK',
+  'BUYING',
+  'SHOP & MONEY',
+  'ACCOUNT',
 ];
 
 export default function App() {
@@ -111,6 +142,11 @@ export default function App() {
     isAuthenticated,
     isOfflineSession,
     currentUser,
+    ownerUser,
+    activeOperator,
+    counterOperators,
+    switchActiveOperator,
+    activeBranch,
     isOnline,
     isSyncing,
     syncProgress,
@@ -135,13 +171,29 @@ export default function App() {
     unlockTerminalLock,
     offlineHint,
     notifyToast,
+    cashSessions,
   } = useErp();
 
   const [activeNav, setActiveNav] = useState<NavKey>('admin_panel');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showMunshi, setShowMunshi] = useState(false);
+  const [showPriceCheck, setShowPriceCheck] = useState(false);
+  const [showShiftModal, setShowShiftModal] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [pinPromptTarget, setPinPromptTarget] = useState<{
+    operator: CounterOperator | null; // null means returning to Owner
+    title: string;
+    subtitle: string;
+  } | null>(null);
+  const [switchPinInput, setSwitchPinInput] = useState('');
   const [resumedSale, setResumedSale] = useState<Sale | null>(null);
   const [unlockPinInput, setUnlockPinInput] = useState('');
+
+  const openShift = useMemo(
+    () => cashSessions.find((s) => s.status === 'open') ?? null,
+    [cashSessions]
+  );
 
   const permittedNav = useMemo(
     () => NAV_ITEMS.filter((item) => can(item.permissionModule, 'view')),
@@ -172,11 +224,17 @@ export default function App() {
     [activeNav]
   );
 
+  const getNavLabel = (item: NavItem): string => {
+    if (lang === 'ur' && item.labelKey) return t(item.labelKey);
+    return item.fallbackLabel;
+  };
+
   const handleNavigate = (nav: NavKey) => {
     const meta = NAV_ITEMS.find((n) => n.key === nav);
     if (meta && can(meta.permissionModule, 'view')) {
       setActiveNav(nav);
       setMobileMenuOpen(false);
+      setShowUserMenu(false);
     }
   };
 
@@ -196,10 +254,57 @@ export default function App() {
     }
   };
 
+  const handleSelectOperator = async (op: CounterOperator | null) => {
+    setShowUserMenu(false);
+    setMobileMenuOpen(false);
+    if (op === null) {
+      if (!activeOperator) return;
+      if (ownerUser?.devicePinHash) {
+        setPinPromptTarget({
+          operator: null,
+          title: `Return to ${ownerUser.name}`,
+          subtitle: 'Enter Owner device PIN to unlock full privileges.',
+        });
+        setSwitchPinInput('');
+        return;
+      }
+      await switchActiveOperator(null);
+      return;
+    }
+
+    if (activeOperator?.id === op.id) return;
+
+    const currentIsAdmin = currentUser?.roleId === 'admin';
+    if (op.pinHash && !currentIsAdmin) {
+      setPinPromptTarget({
+        operator: op,
+        title: `Switch to ${op.name}`,
+        subtitle: `Role: ${op.roleName} · Enter 4-digit access PIN`,
+      });
+      setSwitchPinInput('');
+      return;
+    }
+
+    await switchActiveOperator(op.id);
+  };
+
+  const handleConfirmSwitchPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinPromptTarget) return;
+    const ok = await switchActiveOperator(
+      pinPromptTarget.operator ? pinPromptTarget.operator.id : null,
+      switchPinInput.trim()
+    );
+    if (ok) {
+      setPinPromptTarget(null);
+      setSwitchPinInput('');
+    }
+  };
+
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col items-center justify-center p-6">
-        <div className="w-16 h-16 rounded-2xl bg-[#0C3B2E] border border-[#C6A24B]/40 p-1.5 shadow-xl mb-4">
+      <div className="min-h-dvh bg-[#072119] text-slate-100 flex flex-col items-center justify-center p-6">
+        <div className="w-16 h-16 rounded-2xl bg-[#0D3428] border border-[#E5B84B]/40 p-1.5 shadow-xl mb-4">
           <img
             src="/assets/aistudio/image_2a30d315.png"
             alt="Kahf Traders"
@@ -207,7 +312,7 @@ export default function App() {
           />
         </div>
         <p className="text-lg font-bold tracking-tight text-white">{t('brandName')} POS &amp; ERP</p>
-        <p className="text-xs text-slate-400 mt-1">Initializing encrypted offline store &amp; session...</p>
+        <p className="text-xs text-emerald-200/70 mt-1">Initializing encrypted offline store &amp; session...</p>
       </div>
     );
   }
@@ -218,10 +323,10 @@ export default function App() {
 
   if (isLocked) {
     return (
-      <div className="min-h-screen bg-[#090E14] text-white flex items-center justify-center p-6">
+      <div className="min-h-dvh bg-[#072119] text-white flex items-center justify-center p-6">
         <form
           onSubmit={(e) => void handleUnlockPinSubmit(e)}
-          className="w-full max-w-sm rounded-3xl bg-[#101720] border border-[#C6A24B]/40 p-7 shadow-2xl space-y-5 text-center"
+          className="w-full max-w-sm rounded-2xl bg-[#0B2D22] border border-[#E5B84B]/40 p-7 shadow-2xl space-y-5 text-center"
         >
           <img
             src="/assets/aistudio/image_2a30d315.png"
@@ -230,7 +335,7 @@ export default function App() {
           />
           <div>
             <h2 className="text-lg font-bold">Terminal Locked</h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-emerald-200/75 mt-1">
               {currentUser?.name} ({currentUser?.roleName}) · Enter Security PIN to resume
             </p>
           </div>
@@ -242,19 +347,19 @@ export default function App() {
             value={unlockPinInput}
             onChange={(e) => setUnlockPinInput(e.target.value)}
             placeholder={t('enterPinPlaceholder')}
-            className="w-full rounded-xl border border-slate-700 bg-[#090E14] px-4 py-3 text-center font-mono text-lg tracking-widest"
+            className="w-full rounded-xl border border-emerald-800 bg-[#072119] px-4 py-3 text-center font-mono text-lg tracking-widest text-white"
           />
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => void logout()}
-              className="flex-1 rounded-xl border border-slate-700 py-2.5 text-xs font-semibold text-slate-300 cursor-pointer"
+              className="flex-1 rounded-xl border border-emerald-800 py-2.5 text-xs font-semibold text-emerald-100 cursor-pointer"
             >
               {t('signOut')}
             </button>
             <button
               type="submit"
-              className="flex-1 rounded-xl bg-gradient-to-r from-[#0C3B2E] to-[#145945] py-2.5 text-xs font-bold text-white cursor-pointer"
+              className="flex-1 rounded-xl bg-[#E5B84B] hover:bg-[#d8ab3e] py-2.5 text-xs font-bold text-[#0A291F] cursor-pointer"
             >
               {t('unlockBtn')}
             </button>
@@ -263,14 +368,6 @@ export default function App() {
       </div>
     );
   }
-
-  const groups: ('grpMain' | 'grpSelling' | 'grpStockPurchases' | 'grpMoney' | 'grpTeamSettings')[] = [
-    'grpMain',
-    'grpSelling',
-    'grpStockPurchases',
-    'grpMoney',
-    'grpTeamSettings',
-  ];
 
   const renderModule = () => {
     switch (activeNav) {
@@ -281,13 +378,17 @@ export default function App() {
       case 'sales':
         return <SalesView onResumeHeld={handleResumeHeld} />;
       case 'party':
-        return <PartyView />;
+        return <PartyView initialTab="customers" />;
+      case 'suppliers':
+        return <PartyView initialTab="suppliers" />;
       case 'order_book':
         return <OrderBookView />;
       case 'products':
         return <InventoryView initialTab="catalog" />;
       case 'stock':
         return <InventoryView initialTab="movements" />;
+      case 'expiry_watch':
+        return <InventoryView initialTab="expiry" />;
       case 'order_stock':
         return <StockOrdersView mode="order_stock" />;
       case 'reorder_stock':
@@ -310,8 +411,16 @@ export default function App() {
         return <LedgerBookView />;
       case 'reports':
         return <ReportsView />;
+      case 'devices':
+        return <DevicesSyncView />;
       case 'admin_panel':
-        return <AdminPanelView onNavigate={handleNavigate} />;
+        return (
+          <AdminPanelView
+            onNavigate={handleNavigate}
+            onOpenMunshi={() => setShowMunshi(true)}
+            onOpenShift={() => setShowShiftModal(true)}
+          />
+        );
       case 'hr':
         return <HrView />;
       case 'security_pin':
@@ -319,165 +428,378 @@ export default function App() {
       case 'settings':
         return <SettingsView />;
       default:
-        return <AdminPanelView onNavigate={handleNavigate} />;
+        return (
+          <AdminPanelView
+            onNavigate={handleNavigate}
+            onOpenMunshi={() => setShowMunshi(true)}
+            onOpenShift={() => setShowShiftModal(true)}
+          />
+        );
     }
   };
 
   const renderSidebarLinks = (compact: boolean) => (
-    <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-      {groups.map((grpKey) => {
-        const items = permittedNav.filter((item) => item.groupKey === grpKey);
-        if (items.length === 0) return null;
+    <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-4">
+      {SIDEBAR_SECTIONS.map((secKey) => {
+        const items = permittedNav.filter((item) => item.section === secKey);
+        const showMunshiItem = secKey === 'SELLING';
+        const showPriceCheck = secKey === 'SELLING' && (can('pos', 'view') || can('inventory', 'view'));
+        const showAppearance = secKey === 'ACCOUNT';
+        if (items.length === 0 && !showMunshiItem && !showPriceCheck && !showAppearance) return null;
+
         return (
-          <div key={grpKey} className="space-y-1">
+          <div key={secKey} className="space-y-0.5">
             {!compact && (
-              <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">
-                {t(grpKey)}
+              <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-emerald-200/45">
+                {secKey}
               </p>
             )}
+
             {items.map((item) => {
               const Icon = item.icon;
               const isActive = activeNav === item.key;
-              const label = t(item.labelKey);
+              const label = getNavLabel(item);
               const badge =
-                item.key === 'admin_panel' && (pendingSyncCount + unresolvedConflicts + unreadCount > 0)
+                item.key === 'admin_panel' && pendingSyncCount + unresolvedConflicts + unreadCount > 0
                   ? pendingSyncCount + unresolvedConflicts + unreadCount
                   : 0;
 
               return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => handleNavigate(item.key)}
-                  title={compact ? label : undefined}
-                  className={`w-full flex items-center ${
-                    compact ? 'justify-center px-2' : 'justify-between px-3'
-                  } py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white shadow-md'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : item.iconColor}`} />
-                    {!compact && <span className="truncate">{label}</span>}
-                  </span>
-                  {!compact && badge > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                        unresolvedConflicts > 0
-                          ? 'bg-rose-500 text-white'
-                          : isActive
-                          ? 'bg-white text-orange-600'
-                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                      }`}
-                    >
-                      {badge}
+                <React.Fragment key={item.key}>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate(item.key)}
+                    title={compact ? label : undefined}
+                    className={`w-full flex items-center ${
+                      compact ? 'justify-center px-2' : 'justify-between px-2.5'
+                    } py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#144737] text-white font-semibold'
+                        : 'text-emerald-50/80 hover:bg-white/8 hover:text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#E5B84B]' : 'text-emerald-200/75'}`} />
+                      {!compact && <span className="truncate">{label}</span>}
                     </span>
+                    {!compact && badge > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                          unresolvedConflicts > 0
+                            ? 'bg-rose-500 text-white'
+                            : 'bg-[#E5B84B] text-[#0A291F]'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Insert Munshi directly under Dashboard in SELLING section */}
+                  {secKey === 'SELLING' && item.key === 'admin_panel' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMunshi(true);
+                        setMobileMenuOpen(false);
+                      }}
+                      title={compact ? 'Munshi' : undefined}
+                      className={`w-full flex items-center ${
+                        compact ? 'justify-center px-2' : 'justify-between px-2.5'
+                      } py-2 rounded-lg text-[13px] font-medium text-emerald-50/80 hover:bg-white/8 hover:text-white transition-colors cursor-pointer`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Sparkles className="w-4 h-4 shrink-0 text-[#E5B84B]" />
+                        {!compact && <span className="truncate">Munshi</span>}
+                      </span>
+                    </button>
                   )}
-                </button>
+                </React.Fragment>
               );
             })}
+
+            {/* Price check utility inside SELLING */}
+            {showPriceCheck && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPriceCheck(true);
+                  setMobileMenuOpen(false);
+                }}
+                title={compact ? 'Price check' : undefined}
+                className={`w-full flex items-center ${
+                  compact ? 'justify-center px-2' : 'justify-between px-2.5'
+                } py-2 rounded-lg text-[13px] font-medium text-emerald-50/80 hover:bg-white/8 hover:text-white transition-colors cursor-pointer`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Search className="w-4 h-4 shrink-0 text-emerald-200/75" />
+                  {!compact && <span className="truncate">Price check</span>}
+                </span>
+              </button>
+            )}
+
+            {/* Appearance quick toggle inside ACCOUNT */}
+            {showAppearance && (
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title={compact ? 'Appearance' : undefined}
+                className={`w-full flex items-center ${
+                  compact ? 'justify-center px-2' : 'justify-between px-2.5'
+                } py-2 rounded-lg text-[13px] font-medium text-emerald-50/80 hover:bg-white/8 hover:text-white transition-colors cursor-pointer`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  {theme === 'dark' ? (
+                    <Sun className="w-4 h-4 shrink-0 text-[#E5B84B]" />
+                  ) : (
+                    <Moon className="w-4 h-4 shrink-0 text-emerald-200/75" />
+                  )}
+                  {!compact && <span className="truncate">Appearance</span>}
+                </span>
+                {!compact && (
+                  <span className="text-[11px] text-emerald-200/60 capitalize">{theme}</span>
+                )}
+              </button>
+            )}
           </div>
         );
       })}
     </nav>
   );
 
-  return (
-    <div className="min-h-screen bg-[#F5F7F6] dark:bg-[#090E14] text-slate-900 dark:text-slate-100 flex">
-      {/* Desktop Sidebar */}
-      <aside
-        className={`hidden lg:flex flex-col shrink-0 bg-white dark:bg-[#101720] border-e border-slate-200 dark:border-slate-800/80 transition-all duration-200 shadow-lg print:hidden ${
-          sidebarCollapsed ? 'w-20' : 'w-64'
-        }`}
-      >
-        <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => handleNavigate('admin_panel')}
-            className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer hover:opacity-85 transition"
-            title="Open Executive Dashboard"
-          >
-            <img
-              src="/assets/aistudio/image_2a30d315.png"
-              alt="Kahf Traders Logo"
-              className="w-9 h-9 rounded-xl bg-white object-contain border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs"
-            />
-            {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <p className="text-sm font-bold tracking-tight truncate">
-                  {lang === 'ur' ? t('brandName') : settings.businessName}
+  const renderUserAccessFooter = (compact: boolean) => {
+    const initial = (currentUser?.name || 'K').charAt(0).toUpperCase();
+    return (
+      <div className="relative p-3 border-t border-white/10 shrink-0">
+        {showUserMenu && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
+            <div className="absolute bottom-full start-3 end-3 mb-2 z-50 rounded-xl bg-[#072119] border border-emerald-700/60 shadow-2xl p-2 space-y-1.5 text-emerald-50">
+              <div className="px-2.5 py-1.5 border-b border-white/10">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300/65">
+                  Switch User Access
                 </p>
-                <p className="text-[11px] text-[#B38E39] dark:text-[#E5C158] font-medium truncate">
-                  {lang === 'ur' ? t('location') : settings.location}
+                <p className="text-xs font-semibold text-white truncate mt-0.5">
+                  Active: {currentUser?.name} ({currentUser?.roleName})
                 </p>
               </div>
+
+              {ownerUser && (
+                <button
+                  type="button"
+                  onClick={() => void handleSelectOperator(null)}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-start cursor-pointer transition-colors ${
+                    !activeOperator ? 'bg-[#144737] text-white font-semibold' : 'hover:bg-white/8 text-emerald-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Award className="w-3.5 h-3.5 text-[#E5B84B] shrink-0" />
+                    <span className="truncate">
+                      {ownerUser.name} · {ownerUser.roleName}
+                    </span>
+                  </span>
+                  {!activeOperator && <Check className="w-3.5 h-3.5 text-[#E5B84B] shrink-0" />}
+                </button>
+              )}
+
+              {counterOperators
+                .filter((op) => op.active)
+                .map((op) => {
+                  const selected = activeOperator?.id === op.id;
+                  return (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => void handleSelectOperator(op)}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-start cursor-pointer transition-colors ${
+                        selected ? 'bg-[#144737] text-white font-semibold' : 'hover:bg-white/8 text-emerald-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <UserCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                        <span className="truncate">
+                          {op.name} · {op.roleName}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-1 shrink-0">
+                        {op.pinHash && <KeyRound className="w-3 h-3 text-[#E5B84B]" />}
+                        {selected && <Check className="w-3.5 h-3.5 text-[#E5B84B]" />}
+                      </span>
+                    </button>
+                  );
+                })}
+
+              {can('employees', 'view') && (
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('hr')}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-[#E5B84B] hover:bg-white/8 cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Manage Staff &amp; Counter PINs</span>
+                </button>
+              )}
+
+              <div className="pt-1 border-t border-white/10 flex gap-1.5">
+                {offlineHint && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      lockTerminal();
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-white/8 hover:bg-white/15 py-1.5 text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Lock className="w-3 h-3 text-[#E5B84B]" />
+                    <span>Lock</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 py-1.5 text-[11px] font-semibold cursor-pointer"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>{t('signOut')}</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowUserMenu((v) => !v)}
+          className={`w-full flex items-center ${
+            compact ? 'justify-center' : 'justify-between'
+          } gap-2.5 p-1.5 rounded-xl hover:bg-white/8 transition-colors cursor-pointer text-start`}
+          title={`${currentUser?.name || 'Owner'} (${currentUser?.roleName || 'Admin'})`}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-full bg-[#E5B84B] text-[#0A291F] font-extrabold text-xs flex items-center justify-center shrink-0">
+              {initial}
+            </span>
+            {!compact && (
+              <span className="min-w-0">
+                <span className="block text-xs font-bold text-white truncate">
+                  {currentUser?.name || 'Owner'}
+                </span>
+                <span className="block text-[11px] text-emerald-200/70 truncate">
+                  {currentUser?.roleName || 'Admin'} · PIN, User Access
+                </span>
+              </span>
             )}
+          </span>
+          {!compact && <ChevronUp className="w-4 h-4 text-emerald-200/70 shrink-0" />}
+        </button>
+      </div>
+    );
+  };
+
+  const renderSidebarHeaderAndCta = (compact: boolean, isMobileDrawer: boolean) => (
+    <div className="px-3 pt-3.5 pb-2 space-y-3 shrink-0">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <button
+          type="button"
+          onClick={() => handleNavigate('admin_panel')}
+          className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer hover:opacity-90 transition"
+        >
+          <div className="w-8 h-8 rounded-lg bg-[#144737] border border-[#E5B84B]/50 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+            <img
+              src="/assets/aistudio/image_2a30d315.png"
+              alt="Kahf Traders"
+              className="w-full h-full object-contain rounded-md bg-white"
+            />
+          </div>
+          {!compact && (
+            <span className="font-display text-base font-bold tracking-tight text-white truncate">
+              {lang === 'ur' ? t('brandName') : settings.businessName}
+            </span>
+          )}
+        </button>
+
+        {isMobileDrawer ? (
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="p-1.5 rounded-lg text-emerald-200/75 hover:bg-white/10 hover:text-white cursor-pointer"
+            aria-label="Close navigation menu"
+          >
+            <X className="w-4 h-4" />
           </button>
+        ) : (
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg text-emerald-200/75 hover:bg-white/10 hover:text-white cursor-pointer shrink-0"
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
-        </div>
-
-        {renderSidebarLinks(sidebarCollapsed)}
-
-        {!sidebarCollapsed && (
-          <div className="p-3 border-t border-slate-200 dark:border-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
-            <div className="flex items-center justify-between">
-              <span>{t('lastSync')}</span>
-              <span className="font-mono text-slate-700 dark:text-slate-300">
-                {lastSyncAt ? formatDateTimeKarachi(lastSyncAt).split(' ')[1] || t('synced') : t('never')}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>{t('currencyAndZone')}</span>
-              <span className="font-mono">{settings.currency} · PKT</span>
-            </div>
-          </div>
         )}
+      </div>
+
+      {!compact && (
+        <div className="rounded-xl bg-[#07231A] border border-white/10 px-3 py-2.5 flex items-center gap-2.5">
+          <span className="w-7 h-7 rounded-full bg-[#144737] text-[#E5B84B] text-xs font-extrabold flex items-center justify-center shrink-0">
+            {(settings.businessName || 'K').charAt(0).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white truncate">
+              {lang === 'ur' ? t('brandName') : settings.businessName}
+            </p>
+            <p className="text-[11px] text-emerald-300/75 truncate">
+              {activeBranch} · {isOfflineSession ? 'Offline Vault' : 'Cloud Synced'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {can('pos', 'view') && (
+        <button
+          type="button"
+          onClick={() => handleNavigate('mart_pos')}
+          title="Open POS & Create New Bill"
+          className={`w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#E5B84B] hover:bg-[#d8ab3e] text-[#0A291F] font-bold text-xs shadow-sm transition-colors cursor-pointer ${
+            compact ? 'py-2.5 px-2' : 'py-2.5 px-4'
+          }`}
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" />
+          {!compact && <span>New bill</span>}
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 lg:static lg:min-h-dvh overflow-hidden lg:overflow-x-clip bg-[#F4F6F5] dark:bg-[#0B1117] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
+      {/* Desktop Deep Forest Green Sidebar */}
+      <aside
+        className={`hidden lg:flex flex-col shrink-0 bg-[#0B2D22] text-white border-e border-[#072119] transition-all duration-200 print:hidden ${
+          sidebarCollapsed ? 'w-20' : 'w-64'
+        }`}
+      >
+        {renderSidebarHeaderAndCta(sidebarCollapsed, false)}
+        {renderSidebarLinks(sidebarCollapsed)}
+        {renderUserAccessFooter(sidebarCollapsed)}
       </aside>
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex print:hidden">
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-72 max-w-[85vw] bg-white dark:bg-[#101720] h-full flex flex-col border-e border-slate-200 dark:border-slate-800 shadow-2xl">
-            <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <img
-                  src="/assets/aistudio/image_2a30d315.png"
-                  alt="Kahf Traders"
-                  className="w-9 h-9 rounded-xl bg-white object-contain border border-slate-200 dark:border-slate-700"
-                />
-                <div>
-                  <p className="text-sm font-bold">{lang === 'ur' ? t('brandName') : settings.businessName}</p>
-                  <p className="text-[11px] text-[#C6A24B]">{settings.ownerName}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                aria-label="Close navigation menu"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+        <div className="fixed inset-0 z-[60] lg:hidden flex print:hidden">
+          <div className="fixed inset-0 bg-black/55 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative w-72 max-w-[85vw] bg-[#0B2D22] text-white h-full flex flex-col border-e border-[#072119] shadow-2xl">
+            {renderSidebarHeaderAndCta(false, true)}
             {renderSidebarLinks(false)}
+            {renderUserAccessFooter(false)}
           </aside>
         </div>
       )}
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0">
-        {/* Top Bar */}
-        <header className="h-16 bg-white/95 dark:bg-[#101720]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-xs print:hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:min-w-0">
+        {/* Top Utility Header */}
+        <header className="h-14 shrink-0 bg-white dark:bg-[#101720] border-b border-slate-200 dark:border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-2 lg:sticky lg:top-0 z-30 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -488,30 +810,28 @@ export default function App() {
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
-                {t(activeNavMeta.labelKey)}
-              </h1>
+              <p className="text-sm font-bold tracking-tight truncate text-slate-900 dark:text-white">
+                {getNavLabel(activeNavMeta)}
+              </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block truncate">
-                {formatDateDDMMYYYY(new Date())} · {lang === 'ur' ? t('location') : settings.location} ·{' '}
-                {isOfflineSession ? t('offlinePinTitle') : t('synced')}
+                {formatDateDDMMYYYY(new Date())} · {activeBranch} · {settings.location}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {activeNav !== 'admin_panel' && (
-              <button
-                type="button"
-                onClick={() => handleNavigate('admin_panel')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 hover:border-[#C6A24B] cursor-pointer whitespace-nowrap"
-                title="Back to Executive Dashboard"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5 text-[#0C3B2E] dark:text-[#E5C158]" />
-                <span className="hidden sm:inline">Dashboard</span>
-              </button>
-            )}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowPriceCheck(true)}
+              title="Instant Barcode & Price Check"
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#0B2D22] dark:hover:border-[#E5B84B] cursor-pointer whitespace-nowrap"
+            >
+              <Search className="w-3.5 h-3.5 text-[#0B2D22] dark:text-[#E5B84B]" />
+              <span>Price check</span>
+            </button>
+
             <div
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap ${
                 isOnline
                   ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
                   : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
@@ -519,7 +839,7 @@ export default function App() {
               title={lastSyncAt ? `${t('lastSync')}: ${formatDateTimeKarachi(lastSyncAt)}` : t('never')}
             >
               {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-              <span>{isOnline ? t('online') : t('offline')}</span>
+              <span className="hidden sm:inline">{isOnline ? t('online') : t('offline')}</span>
             </div>
 
             <button
@@ -528,16 +848,16 @@ export default function App() {
                 if (isOnline && !isSyncing && pendingSyncCount > 0) {
                   void syncNow();
                 } else {
-                  handleNavigate('admin_panel');
+                  handleNavigate('devices');
                 }
               }}
               title="Synchronization status and pending queue"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap cursor-pointer transition-colors ${
                 unresolvedConflicts > 0
                   ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30'
                   : pendingSyncCount > 0
                   ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
@@ -557,24 +877,46 @@ export default function App() {
 
             <button
               type="button"
-              onClick={toggleLang}
-              title="Switch English / Urdu"
-              className="btn-3d inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#0C3B2E] to-[#145945] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+              onClick={() => setShowShiftModal(true)}
+              title="Open / Close Cash Shift & Galla"
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap cursor-pointer ${
+                openShift
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                  : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+              }`}
             >
-              <Languages className="w-3.5 h-3.5 text-[#E5C158]" />
+              <Wallet className="w-3.5 h-3.5" />
+              <span>{openShift ? 'Shift Open' : 'Shift'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowMunshi(true)}
+              title="Ask Munshi Business Assistant"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-[#E5B84B] text-xs font-bold cursor-pointer whitespace-nowrap hover:border-[#E5B84B]"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#C6A24B]" />
+              <span className="hidden sm:inline">Ask Munshi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleLang}
+              title="Switch English / اردو / Roman Urdu"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0B2D22] hover:bg-[#103D2F] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              <Languages className="w-3.5 h-3.5 text-[#E5B84B]" />
               <span>{t('switchLangLabel')}</span>
             </button>
 
-            <div className="hidden md:block">
-              <PWAInstallButton compact />
-            </div>
+            <PWAInstallButton compact />
 
             {offlineHint && (
               <button
                 type="button"
                 onClick={lockTerminal}
                 title="Lock Terminal with Security PIN"
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 aria-label="Lock Terminal"
               >
                 <Lock className="w-4 h-4 text-[#C6A24B]" />
@@ -584,7 +926,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleNavigate('admin_panel')}
-              className="relative p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="relative p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               aria-label="Notifications"
             >
               <Bell className="w-4 h-4" />
@@ -598,70 +940,55 @@ export default function App() {
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               aria-label="Toggle light or dark theme"
             >
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-[#E5C158]" /> : <Moon className="w-4 h-4" />}
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-[#E5B84B]" /> : <Moon className="w-4 h-4" />}
             </button>
-
-            <div className="hidden sm:flex items-center gap-2 ps-2 border-s border-slate-200 dark:border-slate-800">
-              <div className="text-end leading-tight">
-                <p className="text-xs font-semibold truncate max-w-[120px]">{currentUser?.name}</p>
-                <p className="text-[10px] text-[#B38E39] dark:text-[#E5C158] font-medium">
-                  {currentUser?.roleName}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void logout()}
-                title={t('signOut')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer transition-colors"
-                aria-label={t('signOut')}
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
           </div>
         </header>
 
-        {/* Sync Conflict / Error Alert Bar */}
-        {(unresolvedConflicts > 0 || lastSyncError) && (
-          <div className="mx-4 lg:mx-6 mt-4 px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300 print:hidden">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>
-                {unresolvedConflicts > 0
-                  ? `${unresolvedConflicts} stock sync conflict(s) detected across terminals. Review safely before overwriting inventory.`
-                  : `Synchronization error: ${lastSyncError}`}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {isOnline && (
+        {/* Scrollable Workspace Body on Mobile, Natural Document Flow on Desktop */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain lg:overflow-visible">
+          {/* Sync Conflict / Error Alert Bar */}
+          {(unresolvedConflicts > 0 || lastSyncError) && (
+            <div className="mx-4 lg:mx-6 mt-4 px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300 print:hidden">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  {unresolvedConflicts > 0
+                    ? `${unresolvedConflicts} stock sync conflict(s) detected across terminals. Review safely before overwriting inventory.`
+                    : `Synchronization error: ${lastSyncError}`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {isOnline && (
+                  <button
+                    type="button"
+                    onClick={() => void syncNow()}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer"
+                  >
+                    Retry Sync
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => void syncNow()}
-                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer"
+                  onClick={() => handleNavigate('devices')}
+                  className="px-2.5 py-1 rounded-lg border border-rose-500/40 font-semibold hover:bg-rose-500/10 cursor-pointer"
                 >
-                  Retry Sync
+                  Inspect Sync Log
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => handleNavigate('admin_panel')}
-                className="px-2.5 py-1 rounded-lg border border-rose-500/40 font-semibold hover:bg-rose-500/10 cursor-pointer"
-              >
-                Inspect Sync Log
-              </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Active Module Workspace */}
-        <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto">{renderModule()}</main>
+          {/* Active Module Workspace */}
+          <main className="p-4 lg:p-6 max-w-[1600px] w-full mx-auto">{renderModule()}</main>
+        </div>
       </div>
 
-      {/* Compact Mobile Quick Nav Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 h-14 bg-white/95 dark:bg-[#101720]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-30 flex items-center justify-around px-2 print:hidden">
+      {/* Compact Mobile Quick Nav Bar — Permanently Locked Flex Footer, Never Hides */}
+      <nav className="lg:hidden shrink-0 min-h-[60px] pb-[env(safe-area-inset-bottom)] bg-white dark:bg-[#101720] border-t border-slate-200 dark:border-slate-800 z-40 flex items-center justify-around px-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] print:hidden">
         {(
           [
             { key: 'admin_panel' as NavKey, shortKey: 'short_dashboard' as TranslationKey },
@@ -679,8 +1006,8 @@ export default function App() {
               key={key}
               type="button"
               onClick={() => handleNavigate(key)}
-              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg text-[10px] font-semibold whitespace-nowrap cursor-pointer ${
-                isActive ? 'text-[#EA580C] dark:text-[#E5C158]' : 'text-slate-500 dark:text-slate-400'
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold whitespace-nowrap cursor-pointer ${
+                isActive ? 'text-[#0B2D22] dark:text-[#E5B84B]' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -691,20 +1018,77 @@ export default function App() {
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg text-[10px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap cursor-pointer"
+          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap cursor-pointer"
         >
           <Menu className="w-4 h-4" />
           <span>{t('more')}</span>
         </button>
       </nav>
 
+      {/* Operator PIN Verification Modal when Switching Access */}
+      {pinPromptTarget && (
+        <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => void handleConfirmSwitchPin(e)}
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#101720] border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-[#0B2D22] text-[#E5B84B] flex items-center justify-center">
+                  <KeyRound className="w-4.5 h-4.5" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">{pinPromptTarget.title}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{pinPromptTarget.subtitle}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPinPromptTarget(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              required
+              maxLength={8}
+              value={switchPinInput}
+              onChange={(e) => setSwitchPinInput(e.target.value)}
+              placeholder="Enter 4-digit PIN"
+              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090E14] px-4 py-3 text-center font-mono text-lg tracking-widest text-slate-900 dark:text-white"
+            />
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPinPromptTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-[#0B2D22] hover:bg-[#103D2F] text-white text-xs font-bold cursor-pointer"
+              >
+                Verify &amp; Switch
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Toast Notifications */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-16 lg:bottom-4 end-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0 print:hidden">
+        <div className="fixed bottom-20 lg:bottom-4 end-4 z-[55] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0 print:hidden">
           {toasts.map((tItem) => (
             <div
               key={tItem.id}
-              className="pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl bg-white dark:bg-[#101720] border border-slate-200 dark:border-slate-800 shadow-xl card-3d-surface"
+              className="pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl bg-white dark:bg-[#101720] border border-slate-200 dark:border-slate-800 shadow-xl"
             >
               {tItem.type === 'success' && <CheckCircle2 className="w-4.5 h-4.5 text-emerald-500 shrink-0 mt-0.5" />}
               {tItem.type === 'warning' && <AlertTriangle className="w-4.5 h-4.5 text-amber-500 shrink-0 mt-0.5" />}
@@ -726,6 +1110,10 @@ export default function App() {
           ))}
         </div>
       )}
+
+      {showPriceCheck && <PriceCheckModal onClose={() => setShowPriceCheck(false)} />}
+      {showShiftModal && <ShiftDrawerModal onClose={() => setShowShiftModal(false)} />}
+      {showMunshi && <MunshiDrawer onClose={() => setShowMunshi(false)} onNavigate={handleNavigate} />}
     </div>
   );
 }
