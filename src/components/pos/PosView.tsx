@@ -25,6 +25,7 @@ import type { PaymentBreakdown, PaymentMethod, Product, Sale, SaleItem } from '.
 import { InvoiceModal } from '../invoice/InvoiceModal.tsx';
 import { CameraGalleryModal } from './CameraGalleryModal.tsx';
 import { playPosBeep } from '../../lib/localMedia.ts';
+import { getHardwareConfig } from '../../lib/hardwareConfig.ts';
 
 interface PosViewProps {
   resumedSale: Sale | null;
@@ -74,7 +75,7 @@ export const PosView: React.FC<PosViewProps> = ({ resumedSale, onClearResumed })
   const [activeHeldId, setActiveHeldId] = useState<string | undefined>(undefined);
   const [mediaModalTab, setMediaModalTab] = useState<'camera' | 'gallery' | null>(null);
   const [attachedPhotoUrl, setAttachedPhotoUrl] = useState<string | null>(null);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getHardwareConfig().scannerBeepEnabled);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const canEditPrice = can('pos', 'edit');
@@ -415,6 +416,11 @@ export const PosView: React.FC<PosViewProps> = ({ resumedSale, onClearResumed })
       } else {
         setInvoiceSale(sale);
         notifyToast('success', 'Sale Completed', `Invoice ${sale.invoiceNumber} generated (${formatPKR(sale.grandTotal)}).`);
+        if (getHardwareConfig().autoPrintAfterSale) {
+          setTimeout(() => {
+            window.print();
+          }, 260);
+        }
       }
     } catch (err) {
       notifyToast('error', 'Checkout Failed', err instanceof Error ? err.message : 'Unable to save sale.');

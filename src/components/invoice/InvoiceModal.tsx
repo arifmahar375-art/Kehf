@@ -8,6 +8,7 @@ import { BarcodeSvg } from '../common/BarcodeSvg.tsx';
 import { SimpleQrSvg } from '../common/SimpleQrSvg.tsx';
 import { SignatureModal } from '../common/SignatureModal.tsx';
 import { useErp } from '../../context/ErpContext.tsx';
+import { getHardwareConfig } from '../../lib/hardwareConfig.ts';
 
 interface InvoiceModalProps {
   sale: Sale;
@@ -48,6 +49,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
   const { lang, mediaMap, customers, storeExtras } = useErp();
   const [format, setFormat] = useState<InvoiceFormat>(settings.defaultInvoiceFormat || 'a4');
   const [showSignatureModal, setShowSignatureModal] = useState(false);
+  const hwConfig = useMemo(() => getHardwareConfig(), []);
 
   const attachedImage = mediaMap[`sale_${sale.id}`];
   const signatureSrc = mediaMap['business_signature'] || settings.signatureDataUrl || '';
@@ -494,9 +496,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
                 <p className="text-[10px] text-slate-600 leading-snug">
                   {settings.invoiceFooter || 'Thank you for shopping at Kahf Traders!'}
                 </p>
-                <div className="flex justify-center">
-                  <BarcodeSvg value={sale.invoiceNumber} height={26} />
-                </div>
+                {hwConfig.showBarcodeOnReceipt && (
+                  <div className="flex justify-center">
+                    <BarcodeSvg value={sale.invoiceNumber} height={26} />
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -756,9 +760,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
                   {storeExtras.showQrOnInvoice && qrPayload && (
                     <SimpleQrSvg value={qrPayload} size={78} label={`Raast: ${storeExtras.raastId}`} />
                   )}
-                  <div className="flex flex-col items-end justify-end">
-                    <BarcodeSvg value={sale.invoiceNumber} height={32} />
-                  </div>
+                  {hwConfig.showBarcodeOnReceipt && (
+                    <div className="flex flex-col items-end justify-end">
+                      <BarcodeSvg value={sale.invoiceNumber} height={32} />
+                    </div>
+                  )}
                 </div>
               </div>
 

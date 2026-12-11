@@ -40,8 +40,12 @@ export type NavKey =
   | 'admin_panel'
   | 'hr'
   | 'devices'
+  | 'parallel_run'
   | 'security_pin'
-  | 'settings';
+  | 'settings'
+  | 'appearance'
+  | 'printer_hardware'
+  | 'help';
 
 export type PermissionAction = 'view' | 'create' | 'edit' | 'delete';
 

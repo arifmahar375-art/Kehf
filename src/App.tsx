@@ -15,7 +15,9 @@ import {
   ClipboardCheck,
   ClipboardList,
   FileBarChart2,
+  GitBranch,
   Grid2x2,
+  HelpCircle,
   Info,
   KeyRound,
   Landmark,
@@ -27,6 +29,7 @@ import {
   Menu,
   Moon,
   PackagePlus,
+  Palette,
   PieChart,
   Plus,
   Printer,
@@ -79,6 +82,11 @@ import { DevicesSyncView } from './components/admin/DevicesSyncView.tsx';
 import { HrView } from './components/admin/HrView.tsx';
 import { SecurityPinView } from './components/admin/SecurityPinView.tsx';
 import { SettingsView } from './components/admin/SettingsView.tsx';
+import { ParallelRunView } from './components/admin/ParallelRunView.tsx';
+import { AppearanceView } from './components/admin/AppearanceView.tsx';
+import { PrinterHardwareView } from './components/admin/PrinterHardwareView.tsx';
+import { HelpView } from './components/admin/HelpView.tsx';
+import { applyAppearanceConfig, getAppearanceConfig } from './lib/hardwareConfig.ts';
 
 type SidebarSectionKey = 'SELLING' | 'PRODUCTS & STOCK' | 'BUYING' | 'SHOP & MONEY' | 'ACCOUNT';
 
@@ -122,10 +130,14 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'ledger_book', permissionModule: 'accounting', fallbackLabel: 'Ledger book', section: 'SHOP & MONEY', icon: BookMarked },
   { key: 'investment', permissionModule: 'accounting', fallbackLabel: 'Investment', section: 'SHOP & MONEY', icon: TrendingUp },
   { key: 'devices', permissionModule: 'devices', fallbackLabel: 'Branches & devices', section: 'SHOP & MONEY', icon: Store },
+  { key: 'parallel_run', permissionModule: 'settings', labelKey: 'nav_parallel_run', fallbackLabel: 'Parallel run', section: 'SHOP & MONEY', icon: GitBranch },
 
   // ACCOUNT
-  { key: 'settings', permissionModule: 'settings', fallbackLabel: 'Settings', section: 'ACCOUNT', icon: Settings },
-  { key: 'security_pin', permissionModule: 'pos', fallbackLabel: 'Security PIN', section: 'ACCOUNT', icon: Lock },
+  { key: 'settings', permissionModule: 'settings', labelKey: 'nav_settings', fallbackLabel: 'Settings', section: 'ACCOUNT', icon: Settings },
+  { key: 'appearance', permissionModule: 'settings', labelKey: 'nav_appearance', fallbackLabel: 'Appearance', section: 'ACCOUNT', icon: Palette },
+  { key: 'printer_hardware', permissionModule: 'settings', labelKey: 'nav_printer_hardware', fallbackLabel: 'Printer & hardware', section: 'ACCOUNT', icon: Printer },
+  { key: 'security_pin', permissionModule: 'pos', labelKey: 'nav_security_pin', fallbackLabel: 'Security PIN', section: 'ACCOUNT', icon: Lock },
+  { key: 'help', permissionModule: 'dashboard', labelKey: 'nav_help', fallbackLabel: 'Help', section: 'ACCOUNT', icon: HelpCircle },
 ];
 
 const SIDEBAR_SECTIONS: SidebarSectionKey[] = [
@@ -175,8 +187,12 @@ export default function App() {
   } = useErp();
 
   const [activeNav, setActiveNav] = useState<NavKey>('admin_panel');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => getAppearanceConfig().sidebarDefaultCollapsed);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    applyAppearanceConfig(getAppearanceConfig());
+  }, []);
   const [showMunshi, setShowMunshi] = useState(false);
   const [showPriceCheck, setShowPriceCheck] = useState(false);
   const [showShiftModal, setShowShiftModal] = useState(false);
@@ -423,10 +439,18 @@ export default function App() {
         );
       case 'hr':
         return <HrView />;
+      case 'parallel_run':
+        return <ParallelRunView onNavigate={handleNavigate} />;
+      case 'appearance':
+        return <AppearanceView />;
+      case 'printer_hardware':
+        return <PrinterHardwareView />;
       case 'security_pin':
         return <SecurityPinView />;
       case 'settings':
         return <SettingsView />;
+      case 'help':
+        return <HelpView onNavigate={handleNavigate} />;
       default:
         return (
           <AdminPanelView
@@ -444,8 +468,7 @@ export default function App() {
         const items = permittedNav.filter((item) => item.section === secKey);
         const showMunshiItem = secKey === 'SELLING';
         const showPriceCheck = secKey === 'SELLING' && (can('pos', 'view') || can('inventory', 'view'));
-        const showAppearance = secKey === 'ACCOUNT';
-        if (items.length === 0 && !showMunshiItem && !showPriceCheck && !showAppearance) return null;
+        if (items.length === 0 && !showMunshiItem && !showPriceCheck) return null;
 
         return (
           <div key={secKey} className="space-y-0.5">
@@ -470,16 +493,22 @@ export default function App() {
                     type="button"
                     onClick={() => handleNavigate(item.key)}
                     title={compact ? label : undefined}
-                    className={`w-full flex items-center ${
+                    className={`relative w-full flex items-center ${
                       compact ? 'justify-center px-2' : 'justify-between px-2.5'
                     } py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#144737] text-white font-semibold'
+                        ? 'bg-[var(--kahf-sidebar-active,#144737)] text-white font-semibold ring-1 ring-white/10'
                         : 'text-emerald-50/80 hover:bg-white/8 hover:text-white'
                     }`}
                   >
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute start-0 top-1.5 bottom-1.5 w-1 rounded-full bg-[var(--kahf-accent-gold,#E5B84B)]"
+                      />
+                    )}
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#E5B84B]' : 'text-emerald-200/75'}`} />
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[var(--kahf-accent-gold,#E5B84B)]' : 'text-emerald-200/75'}`} />
                       {!compact && <span className="truncate">{label}</span>}
                     </span>
                     {!compact && badge > 0 && (
@@ -538,29 +567,6 @@ export default function App() {
               </button>
             )}
 
-            {/* Appearance quick toggle inside ACCOUNT */}
-            {showAppearance && (
-              <button
-                type="button"
-                onClick={toggleTheme}
-                title={compact ? 'Appearance' : undefined}
-                className={`w-full flex items-center ${
-                  compact ? 'justify-center px-2' : 'justify-between px-2.5'
-                } py-2 rounded-lg text-[13px] font-medium text-emerald-50/80 hover:bg-white/8 hover:text-white transition-colors cursor-pointer`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  {theme === 'dark' ? (
-                    <Sun className="w-4 h-4 shrink-0 text-[#E5B84B]" />
-                  ) : (
-                    <Moon className="w-4 h-4 shrink-0 text-emerald-200/75" />
-                  )}
-                  {!compact && <span className="truncate">Appearance</span>}
-                </span>
-                {!compact && (
-                  <span className="text-[11px] text-emerald-200/60 capitalize">{theme}</span>
-                )}
-              </button>
-            )}
           </div>
         );
       })}
@@ -775,7 +781,7 @@ export default function App() {
     <div className="fixed inset-0 lg:static lg:min-h-dvh overflow-hidden lg:overflow-x-clip bg-[#F4F6F5] dark:bg-[#0B1117] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
       {/* Desktop Deep Forest Green Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 bg-[#0B2D22] text-white border-e border-[#072119] transition-all duration-200 print:hidden ${
+        className={`hidden lg:flex flex-col shrink-0 bg-[var(--kahf-sidebar-bg,#0B2D22)] text-white border-e border-[#072119] transition-all duration-200 print:hidden ${
           sidebarCollapsed ? 'w-20' : 'w-64'
         }`}
       >
@@ -788,7 +794,7 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-[60] lg:hidden flex print:hidden">
           <div className="fixed inset-0 bg-black/55 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-72 max-w-[85vw] bg-[#0B2D22] text-white h-full flex flex-col border-e border-[#072119] shadow-2xl">
+          <aside className="relative w-72 max-w-[85vw] bg-[var(--kahf-sidebar-bg,#0B2D22)] text-white h-full flex flex-col border-e border-[#072119] shadow-2xl">
             {renderSidebarHeaderAndCta(false, true)}
             {renderSidebarLinks(false)}
             {renderUserAccessFooter(false)}

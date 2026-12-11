@@ -29,6 +29,28 @@
   .font-mono, .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  :root[data-accent="emerald_gold"] {
+    --kahf-sidebar-bg: #0B2D22;
+    --kahf-sidebar-active: #144737;
+    --kahf-accent-gold: #E5B84B;
+  }
+
+  :root[data-accent="forest_slate"] {
+    --kahf-sidebar-bg: #0E2326;
+    --kahf-sidebar-active: #173B40;
+    --kahf-accent-gold: #38BDF8;
+  }
+
+  :root[data-accent="midnight_teal"] {
+    --kahf-sidebar-bg: #111827;
+    --kahf-sidebar-active: #1F2937;
+    --kahf-accent-gold: #F59E0B;
+  }
+
+  :root[data-density="compact"] main {
+    padding: 0.75rem 1rem;
+  }
 }
 
 /* 3D Perspective & Tactile Depth Utilities */

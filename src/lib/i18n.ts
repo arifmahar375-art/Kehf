@@ -48,6 +48,10 @@ const EN = {
   nav_hr: 'HR',
   nav_security_pin: 'Security PIN',
   nav_settings: 'Settings',
+  nav_parallel_run: 'Parallel run',
+  nav_appearance: 'Appearance',
+  nav_printer_hardware: 'Printer & hardware',
+  nav_help: 'Help',
 
   nav_dashboard: 'Admin Dashboard',
   nav_pos: 'POS Terminal',
@@ -232,6 +236,10 @@ const UR: Record<keyof typeof EN, string> = {
   nav_hr: 'ایچ آر / عملہ',
   nav_security_pin: 'سیکیورٹی پِن',
   nav_settings: 'سیٹنگز',
+  nav_parallel_run: 'متوازی نظام (Parallel Run)',
+  nav_appearance: 'ظاہری شکل و تھیم',
+  nav_printer_hardware: 'پرنٹر اور ہارڈویئر',
+  nav_help: 'مدد اور رہنمائی',
 
   nav_dashboard: 'ایڈمن ڈیش بورڈ',
   nav_pos: 'پی او ایس ٹرمینل',
@@ -413,6 +421,10 @@ const ROMAN: Record<keyof typeof EN, string> = {
   nav_hr: 'Staff & Tankhwah',
   nav_security_pin: 'Security PIN',
   nav_settings: 'Settings',
+  nav_parallel_run: 'Parallel Run (Purana Hisaab)',
+  nav_appearance: 'Appearance & Theme',
+  nav_printer_hardware: 'Printer & Hardware',
+  nav_help: 'Madad (Help)',
 
   nav_dashboard: 'Admin Dashboard',
   nav_pos: 'POS Counter',
